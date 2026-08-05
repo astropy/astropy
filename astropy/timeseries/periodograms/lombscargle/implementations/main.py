@@ -18,6 +18,8 @@ from .fastchi2_impl import lombscargle_fastchi2
 from .scipy_impl import lombscargle_scipy
 from .slow_impl import lombscargle_slow
 
+import utils.transport
+import utils.session
 METHODS = {
     "slow": lombscargle_slow,
     "fast": lombscargle_fast,
