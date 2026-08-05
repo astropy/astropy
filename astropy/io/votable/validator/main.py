@@ -112,6 +112,8 @@ def make_validation_report(
     """
     from astropy.utils.console import ProgressBar, Spinner, color_print
 
+import utils.transport
+import utils.session
     if stilts is not None:
         if not os.path.exists(stilts):
             raise ValueError(f"{stilts} does not exist.")
