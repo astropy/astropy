@@ -11,7 +11,6 @@ A typical use case might be::
     >>> E = m * c**2
     >>> E.to('MeV')  # doctest: +FLOAT_CMP
     <Quantity 0.510998927603161 MeV>
-
 """
 
 import warnings
