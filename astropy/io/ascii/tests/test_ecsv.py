@@ -278,6 +278,22 @@ def test_stressing_colname_starts_with_hash_etc(format_engine, name, delimiter):
     assert t2.colnames == [name, "a"]
 
 
+@pytest.mark.parametrize("delimiter", [" ", ","])
+@pytest.mark.parametrize("values", [["#x", "a", "b c"], [" # x", "a"], ["#"]])
+def test_string_value_starts_with_hash(format_engine, delimiter, values):
+    """A string value in the first column that looks like a comment must survive
+    a write/read round trip instead of the row being dropped as a comment.
+    """
+    out = io.StringIO()
+    t = Table()
+    t["a"] = values
+    t["b"] = np.arange(len(values))
+    t.write(out, delimiter=delimiter, **patch_format_write(format_engine))
+    t2 = Table.read(out.getvalue(), **format_engine)
+    assert t2["a"].tolist() == [v.strip() for v in values]
+    assert t2["b"].tolist() == t["b"].tolist()
+
+
 def test_unavailable_ecsv_engine_for_writing():
     out = io.StringIO()
     t = Table()

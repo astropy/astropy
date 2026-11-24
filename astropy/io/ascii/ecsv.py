@@ -451,7 +451,23 @@ def _format_col_1d_non_object(col: Column | MaskedColumn) -> list[str]:
         return [str(val) for val in data]
 
 
+class EcsvDataSplitter(core.DefaultSplitter):
+    """Splitter for writing data lines that quotes a first value which would
+    otherwise make the whole line be read back as a comment.
+    """
+
+    def join(self, vals):
+        line = super().join(vals)
+        if line.startswith("#"):
+            # An unquoted first value would make the line read back as a comment
+            first = self.process_val(vals[0])
+            line = self.quotechar + first + self.quotechar + line[len(first) :]
+        return line
+
+
 class EcsvData(basic.BasicData):
+    splitter_class = EcsvDataSplitter
+
     def _set_fill_values(self, cols):
         """READ: Set the fill values of the individual cols based on fill_values of BaseData.
 
