@@ -476,7 +476,7 @@ class Char(Converter):
         warns W55 for non-ASCII text before VOTable 1.6, and W60 for bytes
         that are not UTF-8.
         """
-        return "utf-8" if self.is_utf8_version else "ascii"
+        return "utf-8" if self._is_utf8_version else "ascii"
 
     def output(self, value, mask):
         if mask:
