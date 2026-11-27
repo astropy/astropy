@@ -1,0 +1,1 @@
+``Cosmology.clone`` now doesn't crash if called on a cosmology instance without a name (``cosmology.name == None``).
