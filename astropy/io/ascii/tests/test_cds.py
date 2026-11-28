@@ -481,7 +481,7 @@ def test_write_non_finite_values_to_mrt(val):
     ]
 
 
-def test_write_byte_by_byte_for_masked_column():
+def test_write_byte_by_byte_for_masked_column(subtests: pytest.Subtests) -> None:
     """
     This test differs from the ``test_write_null_data_values``
     above in that it tests the column value limits in the Byte-By-Byte
@@ -517,7 +517,21 @@ def test_write_byte_by_byte_for_masked_column():
     lines = out.getvalue().splitlines()
     i_bbb = lines.index("=" * 80)
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and later lines.
-    assert lines == exp_output
+
+    with subtests.test("check output"):
+        assert lines == exp_output
+
+    with subtests.test("inconsistent null flag"):
+        t["e"].description = "! no nulls allowed"
+        with pytest.raises(RuntimeError, match=r"^$"):  # placeholder match
+            t.write(StringIO(), format="ascii.mrt")
+        t["e"].description = None
+
+    with subtests.test("column with explicit null value"):
+        t["e"].description = "?=15 with null-value"
+        out2 = StringIO()
+        t.write(out2, format="ascii.mrt")
+        assert t["e"].description in out2.getvalue()
 
 
 # Coordinates of ASASSN-15lh

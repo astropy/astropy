@@ -678,9 +678,17 @@ class MrtHeader(cds.CdsHeader):
 
             # Set null flag in column description
             if col.has_null:
-                description = replace(
-                    description, null=replace(description.null, flag="?")
-                )
+                match description.null.flag:
+                    case "?":
+                        pass
+                    case "!":
+                        raise RuntimeError  # placeholder exception
+                    case None:
+                        description = replace(
+                            description, null=replace(description.null, flag="?")
+                        )
+                    case _ as unreachable:
+                        assert_never(unreachable)
 
             normalized_description = description.normalize()
 
