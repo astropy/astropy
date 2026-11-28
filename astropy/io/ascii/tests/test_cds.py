@@ -28,7 +28,9 @@ from astropy.utils.masked import Masked
 
 class TestLimits:
     @pytest.mark.parametrize("bracket", ["[", "]"])
-    def test_single_bracket(self, bracket: str, subtests: pytest.Subtests) -> None:
+    def test_single_bracket(
+        self, bracket: Literal["[", "]"], subtests: pytest.Subtests
+    ) -> None:
         with (
             subtests.test("missing closer"),
             pytest.raises(
@@ -72,7 +74,7 @@ class TestLimits:
             ),
             match=r"^multiple issues with limits$",
         ):
-            _Limits(tp=int, lo=1.0, hi="2.0", opener="{", closer=")")
+            _Limits(tp=int, lo=1.0, hi="2.0", opener="{", closer=")")  # type: ignore[arg-type] # ty: ignore[invalid-argument-type]
 
     @pytest.mark.parametrize(
         "expr, tp, expected",
@@ -179,34 +181,34 @@ MISSING_BODY_WARNING = (
 class TestDescription:
     def test_init_defaults(self) -> None:
         with pytest.warns(AstropyDeprecationWarning, match=MISSING_BODY_WARNING):
-            d = _Explanation()
-        assert d.body is None
-        assert not d.limits
-        assert not d.null
-        assert d.normalize() == ""
+            exp: _Explanation[str] = _Explanation()
+        assert exp.body is None
+        assert not exp.limits
+        assert not exp.null
+        assert exp.normalize() == ""
 
     @pytest.mark.parametrize("body", ["", " ", "\t", " \t ", "\t \t"])
     def test_empty_body(self, body: str) -> None:
         with pytest.warns(AstropyDeprecationWarning, match=MISSING_BODY_WARNING):
-            d = _Explanation.from_str(body)
-        assert d.body is None
+            exp: _Explanation[str] = _Explanation.from_str(body)
+        assert exp.body is None
 
     def test_multiline_body(self) -> None:
         body = "a\nb\nc"
-        d1 = _Explanation(body=body)
-        assert d1.body == body.replace("\n", " ")
-        d2 = _Explanation.from_str(body)
-        assert d2 == d1
+        e1: _Explanation[str] = _Explanation(body=body)
+        assert e1.body == body.replace("\n", " ")
+        e2: _Explanation[str] = _Explanation.from_str(body)
+        assert e2 == e1
 
     @pytest.mark.parametrize("of", ["+", "+=", "-", "-="])
-    def test_valid_order_flag(self, of: str) -> None:
-        exp = _Explanation(order_flag=of, body="body")
+    def test_valid_order_flag(self, of: Literal["+", "+=", "-", "-="]) -> None:
+        exp: _Explanation[str] = _Explanation(order_flag=of, body="body")
         assert exp.order_flag == of
 
     @pytest.mark.parametrize("of", ["", " ", "++", "--", "=", "=+", "=-"])
     def test_invalid_order_flag(self, of: str) -> None:
         with pytest.raises(ValueError, match=re.escape(f"invalid order flag {of!r}")):
-            _Explanation(order_flag=of, body="body")
+            _Explanation(order_flag=of, body="body")  # type: ignore[arg-type] # ty: ignore[invalid-argument-type]
 
     @pytest.mark.parametrize("body", ["[]", "[[", "]]", "][", "[body]", "[Fe/H]"])
     def test_unlikely_to_roundtrip(self, body: str) -> None:

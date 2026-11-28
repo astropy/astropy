@@ -271,6 +271,7 @@ class _Explanation[T: int | float | str]:
     null: _Null[T] = _Null()
     order_flag: Literal["+", "+=", "-", "-="] | None = None
     body: str | None = None
+    tp: type[T] = field(default=str, compare=False)
 
     @staticmethod
     def _normalize_whitespace(s: str) -> str:
@@ -323,6 +324,16 @@ class _Explanation[T: int | float | str]:
             )
             warnings_.append(w)
 
+        if len({self.tp, self.limits.tp, self.null.tp}) > 1:
+            exceptions.append(
+                TypeError(
+                    f"Inconsistent data types:\n"
+                    f"- explanation has {self.tp.__name__}\n"
+                    f"- limits have {self.limits.tp.__name__}\n"
+                    f"- null expression has {self.null.tp.__name__}"
+                )
+            )
+
         for msg, category in warnings_:
             # stacklevel=1 is the only somewhat useful value possible within
             # this method, because __init__ is generated and cannot be
@@ -366,6 +377,7 @@ class _Explanation[T: int | float | str]:
             limits=limits,
             null=null,
             order_flag=match.group("order_flag"),
+            tp=tp,
         )
 
     def normalize(self) -> str:
