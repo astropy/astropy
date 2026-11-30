@@ -757,7 +757,7 @@ def test_regression_17008():
     assert itrs.size == 0
 
 
-def test_regression_20968():
+def test_regression_skycoord_drops_differentials_from_empty_input():
     """Test that initializing a SkyCoord with empty data preserves its differentials."""
     sc = SkyCoord(
         CartesianRepresentation(
