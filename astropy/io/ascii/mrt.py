@@ -10,12 +10,12 @@ Ref: https://journals.aas.org/mrt-standards
 
 import re
 import warnings
-from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
+from enum import Enum, auto
 from io import StringIO
 from string import Template
 from textwrap import wrap
-from typing import Literal, assert_never, final
+from typing import Literal, Protocol, Self, assert_never, cast, final
 
 import numpy as np
 
@@ -51,119 +51,162 @@ MRT_TEMPLATE = [
     "--------------------------------------------------------------------------------",
 ]
 
-_LIMITS_PATTERN = (
-    r"(?P<opener>\[|\])"
-    r"(?P<lo>[^/,\[\]]+)?"
-    r"(?P<sep>/|,)?"
-    r"(?P<hi>[^/,\[\]]+)?"
-    r"(?P<closer>\[|\])"
-)
-_LIMITS_REGEXP = re.compile(_LIMITS_PATTERN)
+
+type _SquareBracket = Literal["[", "]"]
+type _OrderFlag = Literal["+", "+=", "-", "-="]
+
+
+class _ColumnType(Enum):
+    INTEGER = auto()
+    FLOAT = auto()
+    STRING = auto()
+
+
+class _Exportable(Protocol):
+    def export(self) -> str: ...
 
 
 @final
 @dataclass(kw_only=True, frozen=True, slots=True)
-class _Limits[T: float | int | str]:
-    lo: T | None = None
-    hi: T | None = None
-    opener: Literal["[", "]"] | None = None
-    closer: Literal["[", "]"] | None = None
-    tp: type[T] = field(default=str, compare=False)
+class _Blank:
+    def export(self) -> Literal[""]:
+        return ""
 
-    def __post_init__(self):
-        exceptions: list[Exception] = []
-        if self.lo is not None and (tp_lo := type(self.lo)) is not self.tp:
-            exceptions.append(
-                TypeError(
-                    f"expected lower limit with type {self.tp.__name__}, "
-                    f"got {tp_lo.__name__}"
-                )
-            )
-        if self.hi is not None and (tp_hi := type(self.hi)) is not self.tp:
-            exceptions.append(
-                TypeError(
-                    f"expected upper limit with type {self.tp.__name__}, "
-                    f"got {tp_hi.__name__}"
-                )
-            )
-        if self.opener not in {"[", "]", None}:
-            exceptions.append(
-                ValueError(
-                    f"invalid opening bracket {self.opener!r} "
-                    "(expected one of {'[', ']', None})"
-                )
-            )
-        if self.closer not in {"[", "]", None}:
-            exceptions.append(
-                ValueError(
-                    f"invalid closing bracket {self.closer!r} "
-                    "(expected one of {'[', ']', None})"
-                )
-            )
 
-        missing_brackets_count = Counter([self.opener, self.closer])[None]
-        if missing_brackets_count == 1:
-            exceptions.append(
-                ValueError(
-                    "opening and closing brackets are both required "
-                    "because one of them is specified. "
-                    f"Got {self.opener!r} and {self.closer!r}"
-                )
-            )
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _NumericalRange[N: (int, float)]:
+    opener: _SquareBracket
+    closer: _SquareBracket
+    lo: N | None = None
+    hi: N | None = None
 
-        if (self.lo is not None or self.hi is not None) and missing_brackets_count:
-            exceptions.append(
-                ValueError(
-                    "opening and closing brackets are both required "
-                    "because either a lower or an upper limit was specified. "
-                    f"Got {self.opener!r} and {self.closer!r}"
-                )
-            )
-
-        if len(exceptions) > 1:
-            raise ExceptionGroup("multiple issues with limits", exceptions)
-        elif exceptions:
-            raise exceptions[0]
-
-    @classmethod
-    def from_str(cls, expr: str, /, *, tp: type[T] = str) -> "_Limits[T]":
-        if (m := _LIMITS_REGEXP.fullmatch(expr)) is None:
-            raise ValueError(f"invalid limits expression {expr!r}")
-
-        lo: T | None
-        match m.group("lo"):
-            case str(s):
-                lo = tp(s)
-            case None:
-                lo = None
-            case _ as unreachable:
-                assert_never(unreachable)
-
-        hi: T | None
-        match m.group("hi"):
-            case str(s):
-                hi = tp(s)
-            case None:
-                hi = None
-            case _ as unreachable:
-                assert_never(unreachable)
-
-        return cls(
-            lo=lo, hi=hi, opener=m.group("opener"), closer=m.group("closer"), tp=tp
-        )
-
-    def __bool__(self) -> bool:
-        return self != _Limits()
-
-    def normalize(self) -> str:
+    def export(self) -> str:
         match self.lo, self.hi:
             case None, None:
                 sep = ""
             case _:
                 sep = "/"
         return (
-            f"{self.opener or ''}{self.lo or ''}{sep}{self.hi or ''}{self.closer or ''}"
+            f"{self.opener}"
+            f"{self.lo if self.lo is not None else ''}"
+            f"{sep}"
+            f"{self.hi if self.hi is not None else ''}"
+            f"{self.closer}"
         )
+
+
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _CharacterSet:
+    allowlist: set[str]
+
+    def export(self) -> str:
+        return f"[{''.join(sorted(self.allowlist))}]"
+
+
+_ANY_LIMITS_PATTERN = (
+    r"(?P<opener>\[|\])"
+    r"(?P<content>.*)"
+    r"(?P<closer>\[|\])"
+)
+_ANY_LIMITS_REGEXP = re.compile(_ANY_LIMITS_PATTERN)
+
+_NUMERICAL_PATTERN = r""
+
+
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _Limits:
+    opener: _SquareBracket
+    closer: _SquareBracket
+    content: str
+
+    @classmethod
+    def from_str(cls, expr: str, /) -> Self:
+        if (m := _ANY_LIMITS_REGEXP.fullmatch(expr)) is None:
+            raise ValueError(f"invalid limits expression {expr!r}")
+
+        return cls(
+            opener=cast(_SquareBracket, m.group("opener")),
+            closer=cast(_SquareBracket, m.group("closer")),
+            content=m.group("content"),
+        )
+
+    def as_numerical_range[N: (int, float)](
+        self, tp: type[N], /
+    ) -> "_NumericalRange[N]":
+        if not self.content:
+            return _NumericalRange(
+                opener=self.opener, closer=self.closer, lo=None, hi=None
+            )
+
+        sep_candidates: list[str] = re.findall(r"/|,", self.content)
+        if len(sep_candidates) != 1:
+            raise ValueError(
+                f"Failed to parse {self.content!r} as a numerical range "
+                "(could not determine separator used)"
+            )
+        sep = sep_candidates[0]
+        lo_str, _, hi_str = self.content.partition(sep)
+
+        exceptions: list[Exception] = []
+
+        lo: N | None
+        if lo_str:
+            try:
+                lo = tp(lo_str)
+            except Exception as exc:
+                exceptions.append(exc)
+        else:
+            lo = None
+
+        hi: N | None
+        if hi_str:
+            try:
+                hi = tp(hi_str)
+            except Exception as exc:
+                exceptions.append(exc)
+        else:
+            hi = None
+
+        if len(exceptions) > 1:
+            raise ExceptionGroup(
+                "multiple issues while converting limits to numerical range", exceptions
+            )
+        elif exceptions:
+            raise exceptions[0]
+
+        return _NumericalRange(opener=self.opener, closer=self.closer, lo=lo, hi=hi)
+
+    def as_character_set(self) -> _CharacterSet:
+        exceptions: list[Exception] = []
+        if self.opener != "[":
+            exceptions.append(
+                ValueError(
+                    f"opener {self.opener!r} is not allowed for a character set (expected '[')"
+                )
+            )
+
+        if self.closer != "]":
+            exceptions.append(
+                ValueError(
+                    f"closer {self.closer!r} is not allowed for a character set (expected ']')"
+                )
+            )
+
+        if not self.content:
+            exceptions.append(ValueError("a character set cannot be empty"))
+
+        if len(exceptions) > 1:
+            raise ExceptionGroup(
+                "multiple issues while converting limits to character set", exceptions
+            )
+        elif exceptions:
+            raise exceptions[0]
+
+        # any duplicate is silently dropped here
+        return _CharacterSet(allowlist=set(self.content))
 
 
 _NULL_EXPR_PATTERN = (
@@ -171,7 +214,7 @@ _NULL_EXPR_PATTERN = (
     # if the null flag is '?' we can match what follows as a null value
     r"("
     r"(?<=\?)="  # positive lookbehind
-    r"(?P<nv_opener>\"?)(?P<null_value>\S+)(?P=nv_opener)"
+    r"(?P<nv_opener>[\"']?)(?P<null_value>\S+)(?P=nv_opener)"
     r")?"
 )
 _NULL_EXPR_REGEXP = re.compile(_NULL_EXPR_PATTERN)
@@ -179,10 +222,9 @@ _NULL_EXPR_REGEXP = re.compile(_NULL_EXPR_PATTERN)
 
 @final
 @dataclass(kw_only=True, frozen=True, slots=True)
-class _Null[T: int | float | str]:
+class _NullExpression:
     flag: Literal["?", "!"] | None = None
-    value: T | None = None
-    tp: type[T] = field(default=str, compare=False)
+    value: str | None = None
 
     def __post_init__(self) -> None:
         exceptions: list[Exception] = []
@@ -200,13 +242,6 @@ class _Null[T: int | float | str]:
                     f"following null flag {self.flag!r}"
                 )
             )
-        if self.value is not None and (tp_value := type(self.value)) is not self.tp:
-            exceptions.append(
-                TypeError(
-                    f"expected null value with type {self.tp.__name__}, "
-                    f"got {tp_value.__name__}"
-                )
-            )
 
         if len(exceptions) > 1:
             raise ExceptionGroup("multiple issues with null expression", exceptions)
@@ -214,47 +249,42 @@ class _Null[T: int | float | str]:
             raise exceptions[0]
 
     @classmethod
-    def from_str(cls, expr: str, /, *, tp: type[T] = str) -> "_Null[T]":
+    def from_str(cls, expr: str, /) -> Self:
         if (m := _NULL_EXPR_REGEXP.fullmatch(expr)) is None:
             raise ValueError(f"invalid null expression {expr!r}")
 
-        value: T | None
+        value: str | None
         match m.group("null_value"):
             case str(s):
-                value = tp(s)
+                value = s
             case None:
                 value = None
             case _ as unreachable:
-                assert_never(unreachable)
+                # at the time of writing, typeshed's annotations for Match.group
+                # are insufficiently precise for type checkers to confirm this
+                # branch as unreachable at static analysis time, but it really is
+                assert_never(unreachable)  # ty: ignore
 
         match flag := m.group("null_flag"):
             case None:
-                return cls(tp=tp)
+                return cls()
             case "?":
-                return cls(flag=flag, value=value, tp=tp)
+                return cls(flag=flag, value=value)
             case "!":
                 assert value is None  # redundant sanity check
-                return cls(flag=flag, tp=tp)
-            case _:
-                raise AssertionError()
+                return cls(flag=flag)
+            case _:  # pragma: no coverage
+                raise AssertionError(
+                    "Failed to parse null flag. Please report this as a bug."
+                )
 
-    def __bool__(self) -> bool:
-        return self != _Null()
-
-    def normalize(self) -> str:
+    def export(self) -> str:
         return f"{self.flag or ''}{f'={self.value}' if self.value is not None else ''}"
 
 
-_MARKUP_REGEXPS = frozenset(
-    {
-        _NULL_EXPR_REGEXP,
-        _LIMITS_REGEXP,
-    }
-)
-
 _EXPLANATIONS_REGEXP = re.compile(
     r"\s*"
-    rf"(?P<limits>{_LIMITS_PATTERN})?"
+    rf"(?P<limits>{_ANY_LIMITS_PATTERN})?"
     r"\s*"
     rf"(?P<null_expr>{_NULL_EXPR_PATTERN})?"
     r"\s*"
@@ -263,28 +293,33 @@ _EXPLANATIONS_REGEXP = re.compile(
     r"(?P<body>(?s:.+))?",
 )
 
+_MARKUP_REGEXPS = frozenset(
+    {
+        _ANY_LIMITS_REGEXP,
+        _NULL_EXPR_REGEXP,
+    }
+)
+
+
+@staticmethod
+def _normalize_whitespace(s: str) -> str:
+    return re.sub(r"\s+", " ", s).strip()
+
 
 @final
 @dataclass(kw_only=True, frozen=True, slots=True)
-class _Explanation[T: int | float | str]:
-    limits: _Limits[T] = _Limits()
-    null: _Null[T] = _Null()
-    order_flag: Literal["+", "+=", "-", "-="] | None = None
+class _Explanation:
+    limits: _Limits | None = None
+    null: _NullExpression | None = None
+    order_flag: _OrderFlag | None = None
     body: str | None = None
-    tp: type[T] = field(default=str, compare=False)
-
-    @staticmethod
-    def _normalize_whitespace(s: str) -> str:
-        return re.sub(r"\s+", " ", s).strip()
 
     def __post_init__(self) -> None:
         # init-level normalization
         original_body = self.body
         if self.body is not None:
             # normalize whitespace and newlines
-            object.__setattr__(
-                self, "body", self._normalize_whitespace(self.body) or None
-            )
+            object.__setattr__(self, "body", _normalize_whitespace(self.body) or None)
 
         # (in)validation
         warnings_: list[tuple[str, type[Warning]]] = []
@@ -294,6 +329,14 @@ class _Explanation[T: int | float | str]:
                 ValueError(
                     f"invalid order flag {self.order_flag!r} "
                     "(expected one of {'+', '+=', '-', '-=', None})"
+                )
+            )
+
+        elif self.order_flag is not None and self.limits is None:
+            exceptions.append(
+                ValueError(
+                    f"setting an order flag (found {self.order_flag!r}) "
+                    "is not allowed without a limit block."
                 )
             )
 
@@ -309,7 +352,7 @@ class _Explanation[T: int | float | str]:
             )
             warnings_.append(w)
 
-        elif (not self.null and not self.limits and self.order_flag is None) and (
+        elif (not self.null and self.limits is None and self.order_flag is None) and (
             any(regexp.match(self.body) for regexp in _MARKUP_REGEXPS)
         ):
             w = (
@@ -324,16 +367,6 @@ class _Explanation[T: int | float | str]:
             )
             warnings_.append(w)
 
-        if len({self.tp, self.limits.tp, self.null.tp}) > 1:
-            exceptions.append(
-                TypeError(
-                    f"Inconsistent data types:\n"
-                    f"- explanation has {self.tp.__name__}\n"
-                    f"- limits have {self.limits.tp.__name__}\n"
-                    f"- null expression has {self.null.tp.__name__}"
-                )
-            )
-
         for msg, category in warnings_:
             # stacklevel=1 is the only somewhat useful value possible within
             # this method, because __init__ is generated and cannot be
@@ -346,7 +379,7 @@ class _Explanation[T: int | float | str]:
             raise exceptions[0]
 
     @classmethod
-    def from_str(cls, s: str, /, *, tp: type[T] = str) -> "_Explanation[T]":
+    def from_str(cls, s: str, /) -> Self:
         if (match := _EXPLANATIONS_REGEXP.match(s)) is None:  # pragma: no coverage
             # the 'body' group is supposed to accept any valid *single-line* str
             # thus, we don't *expect* this branch to be reachable,
@@ -358,36 +391,72 @@ class _Explanation[T: int | float | str]:
 
         match match.group("limits"):
             case None:
-                limits = _Limits(tp=tp)
+                limits = None
             case str(expr):
-                limits = _Limits.from_str(expr, tp=tp)
-            case _ as unreachable:
-                assert_never(unreachable)
+                limits = _Limits.from_str(expr)
+            case _ as unreachable:  # pragma: no cover
+                # at the time of writing, typeshed's annotations for Match.group
+                # are insufficiently precise for type checkers to confirm this
+                # branch as unreachable at static analysis time, but it really is
+                assert_never(unreachable)  # ty: ignore
 
         match match.group("null_expr"):
             case None:
-                null = _Null()
+                null = None
             case str(expr):
-                null = _Null.from_str(expr, tp=tp)
-            case _ as unreachable:
-                assert_never(unreachable)
+                null = _NullExpression.from_str(expr)
+            case _ as unreachable:  # pragma: no cover
+                assert_never(unreachable)  # ty: ignore
 
         return cls(
             body=match.group("body"),
             limits=limits,
+            order_flag=cast(_OrderFlag, match.group("order_flag")),
             null=null,
-            order_flag=match.group("order_flag"),
-            tp=tp,
         )
 
-    def normalize(self) -> str:
+    def constrained_to(self, tp: _ColumnType, /) -> _Exportable:
+        limits: _Exportable
+        if self.limits is None:
+            limits = _Blank()
+        else:
+            L = self.limits
+            match tp:
+                case _ColumnType.INTEGER:
+                    limits = L.as_numerical_range(int)
+                case _ColumnType.FLOAT:
+                    limits = L.as_numerical_range(float)
+                case _ColumnType.STRING:
+                    limits = L.as_character_set()
+                case _ as unreachable:
+                    assert_never(unreachable)
+
+        return _TypedExplanation(
+            limits=limits,
+            null=self.null or _Blank(),
+            order_flag=self.order_flag,
+            body=self.body,
+        )
+
+
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _TypedExplanation:
+    limits: _Exportable = _Blank()
+    null: _Exportable = _Blank()
+    order_flag: _OrderFlag | None = None
+    body: str | None = None
+
+    def export(self) -> str:
         elements = [
-            self.limits.normalize(),
-            self.null.normalize(),
+            f"{self.limits.export()}",
+            f"{self.null.export()}",
             f"{self.order_flag or ''}",
             f"{self.body or ''}",
         ]
-        return self._normalize_whitespace(" ".join(elements))
+        # TODO: only add a space before body
+        # this isn't hard to do *here*, but requires fine tuning in parsing
+        return _normalize_whitespace(" ".join(elements))
 
 
 class MrtSplitter(fixedwidth.FixedWidthSplitter):
@@ -632,7 +701,9 @@ class MrtHeader(cds.CdsHeader):
                 col.formatted_width = max(len(sval) for sval in col.str_vals)
 
             # Set MRTColumn type, size and format.
+            tp: _ColumnType
             if np.issubdtype(col.dtype, np.integer):
+                tp = _ColumnType.INTEGER
                 # Integer formatter
                 self._set_column_val_limits(col)
                 # If ``formats`` not passed.
@@ -643,12 +714,14 @@ class MrtHeader(cds.CdsHeader):
                     col.format = ">" + col.fortran_format[1:]
 
             elif np.issubdtype(col.dtype, np.dtype(float).type):
+                tp = _ColumnType.FLOAT
                 # Float formatter
                 self._set_column_val_limits(col)
                 self.column_float_formatter(col)
 
             else:
                 # String formatter, ``np.issubdtype(col.dtype, str)`` is ``True``.
+                tp = _ColumnType.STRING
                 dtype = col.dtype.str
                 if col.has_null:
                     mcol = col
@@ -678,19 +751,19 @@ class MrtHeader(cds.CdsHeader):
 
             # Set null flag in column description
             if col.has_null:
-                match description.null.flag:
+                null = description.null or _NullExpression()
+
+                match null.flag:
                     case "?":
                         pass
                     case "!":
                         raise RuntimeError  # placeholder exception
                     case None:
-                        description = replace(
-                            description, null=replace(description.null, flag="?")
-                        )
+                        description = replace(description, null=replace(null, flag="?"))
                     case _ as unreachable:
                         assert_never(unreachable)
 
-            normalized_description = description.normalize()
+            normalized_description = description.constrained_to(tp).export()
 
             # Set column unit
             if col.unit is not None:
