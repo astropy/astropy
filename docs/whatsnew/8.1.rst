@@ -21,6 +21,8 @@ In particular, this release includes:
 * :ref:`whatsnew-8.1-wcs-init`
 * :ref:`whatsnew-8.1-wcsaxes-quantities`
 * :ref:`whatsnew-8.1-votable-1.6`
+* :ref:`whatsnew-8.1-performance`
+* :ref:`whatsnew-8.1-dependencies`
 
 In addition to these major changes, Astropy v8.1 includes a large number of
 smaller improvements and bug fixes, which are described in the :ref:`changelog`.
@@ -220,6 +222,63 @@ String columns are then written as UTF-8 ``char`` instead of ``unicodeChar``.
 
 Non-ASCII text in BINARY and BINARY2 ``char`` columns is now also read as UTF-8
 for earlier versions.
+
+.. _whatsnew-8.1-performance:
+
+Other performance improvements
+==============================
+
+In addition to the faster ``Time`` string formats and table joins described
+above, this release includes the following performance improvements:
+
+* Reading a VOTable with an embedded BINARY or BINARY2 stream now needs only
+  about 25 to 40% of the memory it did before. For example, reading a 2.5 GB
+  table previously needed about 17 GB at its peak, and now needs about 6.8 GB.
+  Reading VOTables is also about 15% faster in general.
+
+* The default gzip compression level used when writing FITS files has been
+  lowered from 9 to 6, matching the new default in Python 3.15. This applies
+  both to tiled image compression and to compressing whole files (e.g.,
+  ``hdul.writeto("image.fits.gz")``). Writing compressed files is much faster,
+  up to 10 to 20 times for whole files, at the cost of files that are a few
+  percent larger. The level for tiled compression can be set with the new
+  ``gzip_level`` argument of :class:`~astropy.io.fits.CompImageHDU`.
+
+* Accessing string columns of FITS binary tables, for example
+  ``hdul[1].data["NAME"]`` or ``Table(hdul[1].data)``, is typically 2 to 3
+  times faster.
+
+* :meth:`Table.sort() <astropy.table.Table.sort>` and
+  :meth:`Table.argsort() <astropy.table.Table.argsort>` with multiple keys
+  are a few times faster, and over 1000 times faster when one of the keys is a
+  mixin column such as :class:`~astropy.time.Time`.
+
+* Writing a table in the ECSV format is about 10 times faster for masked
+  numeric, boolean and string columns, and about 20% faster for unmasked
+  columns.
+
+* Converting strings to units, as in ``u.Unit("km/s")``, is now cached, so
+  repeatedly creating units from the same string is much faster.
+
+* :func:`~astropy.stats.sigma_clip` and :class:`~astropy.stats.SigmaClip` are
+  about twice as fast for the default ``axis=None``. The biweight functions,
+  such as :func:`~astropy.stats.biweight_location` and
+  :func:`~astropy.stats.biweight_scale`, are about 1.3 to 1.4 times faster,
+  and up to 8 times faster for ``numpy.ma.MaskedArray`` input.
+
+.. _whatsnew-8.1-dependencies:
+
+Dependencies
+============
+
+The minimum supported Python version is now **3.12**.
+
+The ``configobj`` package is no longer bundled in ``astropy.extern``, and
+``configobj>=5.0.9`` is now a required dependency instead. Importing from
+``astropy.extern.configobj`` is deprecated.
+
+The bundled C libraries have been updated to WCSLIB 8.10, CFITSIO 4.7.0, and
+expat 2.9.0, the latter including a number of security fixes.
 
 
 Contributors to the 8.1 release
