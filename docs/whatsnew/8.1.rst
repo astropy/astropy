@@ -26,14 +26,14 @@ In particular, this release includes:
 
 In addition to these major changes, Astropy v8.1 includes a large number of
 smaller improvements and bug fixes, which are described in the :ref:`changelog`.
-By the numbers:
+By the numbers, since v8.0:
 
 .. release-summary-start
 
-* 1123 commits have been added since v8.0
-* 373 issues have been closed since v8.0
-* 209 pull requests have been merged since v8.0
-* 85 people have contributed since v8.0
+* 1125 commits have been added
+* 374 issues have been closed
+* 209 pull requests have been merged
+* 84 contributors have helped improve the package
 * 40 of which are new contributors
 
 .. release-summary-end
@@ -294,7 +294,7 @@ Contributors to the 8.1 release
 
 .. release-contributors-start
 
-The people who have contributed to the code for this release are:
+The contributors to the code for this release are:
 
 .. hlist::
   :columns: 4
