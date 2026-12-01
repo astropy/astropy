@@ -755,3 +755,16 @@ def test_regression_17008():
     s = SkyCoord([] * u.deg, [] * u.deg, obstime=Time([], format="iso"))
     itrs = s.itrs  # This failed before.
     assert itrs.size == 0
+
+
+def test_regression_skycoord_drops_differentials_from_empty_input():
+    """Test that initializing a SkyCoord with empty data preserves its differentials."""
+    sc = SkyCoord(
+        CartesianRepresentation(
+            np.ones((3, 0)) * u.kpc,
+            differentials={"s": CartesianDifferential(np.ones((3, 0)) * u.km / u.s)},
+        ),
+        frame=ICRS(),
+    )
+    assert sc.size == 0  # empty data
+    assert sc.radial_velocity.size == 0  # previously raised ValueError
