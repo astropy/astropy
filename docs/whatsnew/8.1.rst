@@ -246,7 +246,9 @@ above, this release includes the following performance improvements:
   for tiled images and is 10 to 20 times faster for whole files, at the cost of
   files that are a few percent larger. The level for tiled compression can be
   set with the new ``gzip_level`` argument of
-  :class:`~astropy.io.fits.CompImageHDU`.
+  :class:`~astropy.io.fits.CompImageHDU`. Reading tiled images compressed with
+  ``GZIP_2`` is also faster, since each tile is now decompressed only once
+  rather than twice.
 
 * Accessing string columns of FITS binary tables, for example
   ``hdul[1].data["NAME"]`` or ``Table(hdul[1].data)``, is typically 2 to 3
