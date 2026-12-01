@@ -49,13 +49,15 @@ def parse_header(fileobj):
             # other cards, e.g. CONTINUE, HIERARCH, COMMENT.
             if card_image[8:10] == VALUE_INDICATOR:
                 # ok, found standard keyword
-                keyword = card_image[:8].strip()
-                cards[keyword.upper()] = card_image
+                keyword = card_image[:8].strip().upper()
+                if keyword not in cards:
+                    cards[keyword] = card_image
             else:
                 sep_idx = card_image.find(VALUE_INDICATOR, 0, 8)
                 if sep_idx > 0:
-                    keyword = card_image[:sep_idx]
-                    cards[keyword.upper()] = card_image
+                    keyword = card_image[:sep_idx].upper()
+                    if keyword not in cards:
+                        cards[keyword] = card_image
                 elif card_image == END_CARD:
                     found_end = 1
                     break

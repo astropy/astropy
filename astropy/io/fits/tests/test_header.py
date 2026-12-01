@@ -3393,3 +3393,37 @@ def test_subclass():
     assert copy_.comments["c"] == "no comment"
     my_header.extend((("d", 4.0),))
     assert my_header.comments["d"] == "no comment"
+
+
+def test_duplicate_keyword_first_wins_in_fast_parser():
+    """Regression test for gh-20798: parse_header must keep first occurrence."""
+    from astropy.io.fits.header import _BasicHeader
+
+    cards = [
+        fits.Card("SIMPLE", True).image,
+        fits.Card("BITPIX", 16).image,
+        fits.Card("NAXIS", 1).image,
+        fits.Card("NAXIS1", 3).image,
+        fits.Card("NAXIS1", 6).image,
+        "K= 1".ljust(80),
+        "K= 2".ljust(80),
+        "END".ljust(80),
+    ]
+    raw_header = "".join(cards).encode("ascii")
+    raw_header += b" " * (-len(raw_header) % 2880)
+
+    _, basic = _BasicHeader.fromfile(BytesIO(raw_header))
+    assert basic["NAXIS1"] == 3
+    assert basic["K"] == 1
+
+    data_bytes = np.arange(1, 7, dtype=">i2").tobytes()
+    blob = raw_header + data_bytes + b"\0" * (-len(data_bytes) % 2880)
+
+    with fits.open(BytesIO(blob)) as hdul_open, fits.HDUList.fromstring(
+        blob
+    ) as hdul_str:
+        assert hdul_open[0].header["NAXIS1"] == 3
+        assert hdul_open[0].shape == (3,)
+        np.testing.assert_array_equal(hdul_open[0].data, [1, 2, 3])
+        assert hdul_open[0].shape == hdul_str[0].shape
+        np.testing.assert_array_equal(hdul_open[0].data, hdul_str[0].data)
