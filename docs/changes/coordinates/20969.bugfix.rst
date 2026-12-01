@@ -1,0 +1,1 @@
+Initialising a ``SkyCoord`` with an empty coordinate representation and the ``frame`` kwarg set now preserves information from differentials attached to the coordinate representation.
