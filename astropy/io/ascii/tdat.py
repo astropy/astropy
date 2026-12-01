@@ -654,6 +654,8 @@ class TdatHeader(basic.BasicHeader):
                 field_line += " (index)"
             if col.info.description is not None and col.info.description != "None":
                 field_line += f" // {col.info.description}"
+            elif "comment" in col_info_meta:
+                field_line += " //"
             if "comment" in col_info_meta:
                 field_line += f" // {col_info_meta['comment']}"
             lines.append(field_line)
