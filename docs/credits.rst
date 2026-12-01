@@ -246,6 +246,7 @@ Core Package Contributors
 * Hugo Buddelmeijer
 * Humna Awan
 * iamsoto
+* Iason Krommydas
 * Igor Lemos
 * Ikbar Faiz
 * ikkamens
@@ -358,6 +359,7 @@ Core Package Contributors
 * Luigi Paioro
 * Luke G\. Bouma
 * Luke Kelley
+* Luvya Rana
 * Luz Paz
 * M Bussonnier
 * M\. Atakan Gürkan
