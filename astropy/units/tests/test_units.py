@@ -1347,3 +1347,12 @@ def test_parsing_as(format_):
 @pytest.mark.parametrize("alias", ["degC", "Celsius"])
 def test_celsius_aliases(alias):
     assert u.Unit(alias) is u.deg_C
+
+
+def test_imperial_lbf_hp():
+    # Regression test for gh-20965: exact slug/lbf and mechanical hp.
+    assert imperial.lbf.to(u.N) == pytest.approx(0.45359237 * 9.80665, rel=1e-15)
+    assert imperial.hp.to(u.W) == pytest.approx(
+        550 * 0.3048 * 0.45359237 * 9.80665, rel=1e-15
+    )
+    assert "Mechanical" in imperial.hp.__doc__
