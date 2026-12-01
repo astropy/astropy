@@ -112,8 +112,6 @@ _ANY_LIMITS_PATTERN = (
 )
 _ANY_LIMITS_REGEXP = re.compile(_ANY_LIMITS_PATTERN)
 
-_NUMERICAL_PATTERN = r""
-
 
 @final
 @dataclass(kw_only=True, frozen=True, slots=True)
@@ -209,15 +207,25 @@ class _Limits:
         return _CharacterSet(allowlist=set(self.content))
 
 
-_NULL_EXPR_PATTERN = (
+_ANY_NULL_EXPR_PATTERN = (
     r"(?P<null_flag>[\?!])"
     # if the null flag is '?' we can match what follows as a null value
     r"("
     r"(?<=\?)="  # positive lookbehind
-    r"(?P<nv_opener>[\"']?)(?P<null_value>\S+)(?P=nv_opener)"
+    r"("
+    # there are 2 ways to represent a null value. Try to match either, from
+    # stricter to looser.
+    # 1. with quotes, whitespace characters are allowed, but the quote
+    # character itself isn't
+    r"(?P<null_quote>[\"'])(?P<null_value_quoted>[^(?P=null_quote)]+)(?P=null_quote)"
+    r"|"
+    # 2. without quotes, a null value is trivially terminated by any whitespace
+    # TODO: refine this pattern so an order flag also terminates the value ?
+    r"(?P<null_value_bare>\S+)"
+    r")"
     r")?"
 )
-_NULL_EXPR_REGEXP = re.compile(_NULL_EXPR_PATTERN)
+_ANY_NULL_EXPR_REGEXP = re.compile(_ANY_NULL_EXPR_PATTERN)
 
 
 @final
@@ -250,20 +258,10 @@ class _NullExpression:
 
     @classmethod
     def from_str(cls, expr: str, /) -> Self:
-        if (m := _NULL_EXPR_REGEXP.fullmatch(expr)) is None:
+        if (m := _ANY_NULL_EXPR_REGEXP.fullmatch(expr)) is None:
             raise ValueError(f"invalid null expression {expr!r}")
 
-        value: str | None
-        match m.group("null_value"):
-            case str(s):
-                value = s
-            case None:
-                value = None
-            case _ as unreachable:
-                # at the time of writing, typeshed's annotations for Match.group
-                # are insufficiently precise for type checkers to confirm this
-                # branch as unreachable at static analysis time, but it really is
-                assert_never(unreachable)  # ty: ignore
+        value: str | None = m.group("null_value_quoted") or m.group("null_value_bare")
 
         match flag := m.group("null_flag"):
             case None:
@@ -286,7 +284,7 @@ _EXPLANATIONS_REGEXP = re.compile(
     r"\s*"
     rf"(?P<limits>{_ANY_LIMITS_PATTERN})?"
     r"\s*"
-    rf"(?P<null_expr>{_NULL_EXPR_PATTERN})?"
+    rf"(?P<null_expr>{_ANY_NULL_EXPR_PATTERN})?"
     r"\s*"
     r"(?P<order_flag>[+-]=?)?"
     r"\s*"
@@ -296,7 +294,7 @@ _EXPLANATIONS_REGEXP = re.compile(
 _MARKUP_REGEXPS = frozenset(
     {
         _ANY_LIMITS_REGEXP,
-        _NULL_EXPR_REGEXP,
+        _ANY_NULL_EXPR_REGEXP,
     }
 )
 
