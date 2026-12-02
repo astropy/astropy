@@ -333,7 +333,7 @@ def test_barycentric_velocity_consistency(body, pos_tol, vel_tol):
 )
 def test_url_or_file_ephemeris(time):
     # URL for ephemeris de432s used for testing:
-    url = "http://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de432s.bsp"
+    url = "https://naif.jpl.nasa.gov/pub/naif/generic_kernels/spk/planets/de432s.bsp"
 
     # Pass the ephemeris directly as a URL.
     coord_by_url = get_body("earth", time, ephemeris=url)
