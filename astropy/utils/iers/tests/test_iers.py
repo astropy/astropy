@@ -505,24 +505,26 @@ def test_iers_b_dl():
 
 
 def test_iers_b_out_of_range_handling():
-    # The following error/warning applies only to IERS_B, not to the default IERS_Auto
-    with iers.earth_orientation_table.set(iers.IERS_B.open()):
-        now = Time.now()
+    table = iers.IERS_B.open()
+    last_mjd = table["MJD"][-1]
+    out_of_range_mjd = last_mjd + 1 * u.day
 
+    # The following error/warning applies only to IERS_B, not to the default IERS_Auto
+    with iers.earth_orientation_table.set(table):
         # Should be fine with bundled IERS-B
-        (now - 300 * u.day).ut1
+        Time(table["MJD"][-2], format="mjd", scale="utc").ut1
 
         # Default is to raise an error
         match = r"\(some\) times are outside of range covered by IERS table"
         with pytest.raises(iers.IERSRangeError, match=match):
-            (now + 100 * u.day).ut1
+            Time(out_of_range_mjd, format="mjd", scale="utc").ut1
 
         with iers.conf.set_temp("iers_degraded_accuracy", "warn"):
             with pytest.warns(iers.IERSDegradedAccuracyWarning, match=match):
-                (now + 100 * u.day).ut1
+                Time(out_of_range_mjd, format="mjd", scale="utc").ut1
 
         with iers.conf.set_temp("iers_degraded_accuracy", "ignore"):
-            (now + 100 * u.day).ut1
+            Time(out_of_range_mjd, format="mjd", scale="utc").ut1
 
 
 @pytest.fixture
