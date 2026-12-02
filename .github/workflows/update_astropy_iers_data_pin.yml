@@ -35,7 +35,7 @@ jobs:
       run: |
         uv remove astropy-iers-data --no-sync
         uv add astropy-iers-data --no-sync --bounds=lower
-        uv run scripts/check-lowest-resolved-tree.py --overwrite
+        uv run scripts/check-lowest-resolved-tree.py --overwrite --debug
 
     - name: Commit changes
       id: commit
