@@ -1347,3 +1347,19 @@ def test_parsing_as(format_):
 @pytest.mark.parametrize("alias", ["degC", "Celsius"])
 def test_celsius_aliases(alias):
     assert u.Unit(alias) is u.deg_C
+
+
+def test_imperial_slug_lbf_and_hp_exact_definitions():
+    # Regression test for https://github.com/astropy/astropy/issues/20965
+    g0 = 9.80665
+    lb_kg = 0.45359237
+    ft_m = 0.3048
+    in_m = 0.0254
+    lbf_n = lb_kg * g0
+
+    assert_allclose(imperial.slug.to(imperial.lb), g0 / ft_m, rtol=1e-15, atol=0)
+    assert_allclose(imperial.lbf.to(u.N), lbf_n, rtol=1e-15, atol=0)
+    assert_allclose(imperial.kip.to(u.N), 1000 * lbf_n, rtol=1e-15, atol=0)
+    assert_allclose(imperial.psi.to(u.Pa), lbf_n / in_m**2, rtol=1e-15, atol=0)
+    assert_allclose(imperial.hp.to(u.W), 550 * ft_m * lbf_n, rtol=1e-15, atol=0)
+    assert "Mechanical horsepower" in imperial.hp.__doc__
