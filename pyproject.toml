@@ -1026,11 +1026,9 @@ default-groups = []
 index-strategy = "unsafe-best-match"
 
 [[tool.uv.index]]
-# explicitly configure PyPI as the first index to look up instead of the default
-# fallback. This ensures that, if:
-# 1. pre-releases are not allowed and
-# 2. a package with a non-dev version is found on sp-nightlies,
-# then it still won't be preferred over its PyPI counterpart.
+# Configure options for PyPI (exclude newer than, exceptions for it)
+# it is configured as first index here so it takes precedence over other indexes
+# for packages of the same version available in multiple indexes
 name = "pypi"
 url = "https://pypi.org/simple"
 # exclude packages published less than a week ago (ISO 8601)
@@ -1045,6 +1043,7 @@ exclude-newer-package.virtualenv = false # bundles pip (hence, bundles certifi)
 [[tool.uv.index]]
 name = "sp-nightlies"
 url = "https://pypi.anaconda.org/scientific-python-nightly-wheels/simple"
+# Do not use by default, only when enabled through UV_INDEX or uv pip install --index
 explicit = true
 exclude-newer = false
 # cache metadata for up to 10min (600s), and packages for 12h (43200s)
@@ -1053,6 +1052,7 @@ cache-control = { api = "max-age=600", files = "max-age=43200, immutable" }
 [[tool.uv.index]]
 name = "erfa-nightlies"
 url = "https://pypi.anaconda.org/liberfa/simple"
+# Do not use by default, only when enabled through UV_INDEX or uv pip install --index
 explicit = true
 exclude-newer = false
 # cache metadata for up to 10min (600s), and packages for 12h (43200s)
