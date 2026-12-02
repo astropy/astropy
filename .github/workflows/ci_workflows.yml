@@ -70,9 +70,10 @@ jobs:
 
   tests:
     needs: [initial_checks]
+    permissions:
+      contents: read
+      id-token: write  # for uploading coverage to Codecov with OIDC
     uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@1285b95e32c783cfa40eb2ffbd6ca4cd023fb884  # v3.2.2
-    secrets:
-      CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
     with:
       setenv: |
         ARCH_ON_CI: "normal"
@@ -90,7 +91,7 @@ jobs:
         #       run only with minimal dependencies.
         - name: Python 3.12 with minimal dependencies and full coverage
           linux: py312-test-cov
-          coverage: codecov
+          coverage: codecov-oidc
           cache-path: .tox
           cache-key: mindeps-${{ github.ref_name }}
 
@@ -110,7 +111,7 @@ jobs:
         - name: Python 3.12 with oldest supported version of all dependencies
           linux: py312-test-oldestdeps-alldeps-cov-clocale
           posargs: --remote-data=astropy
-          coverage: codecov
+          coverage: codecov-oidc
 
         - name: Python 3.14 with all optional dependencies (Windows)
           windows: py314-test-alldeps
