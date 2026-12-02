@@ -4,7 +4,7 @@ Authors and Credits
 
 Core Package Contributors
 =========================
-
+*  Ariful Islam Santo
 * Aaron Meisner
 * aarsh1a
 * Aarya Patil
