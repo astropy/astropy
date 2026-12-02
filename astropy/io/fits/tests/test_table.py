@@ -4578,15 +4578,87 @@ def test_zero_row_string_column(tmp_path):
     assert table_data.shape[0] == 0
 
 
-def test_bintable_load_exception_closes_files(tmp_path):
+def test_load_closes_cdfile_on_error(tmp_path):
+    """
+    BinTableHDU.load() with a cdfile path holding a line with too few fields
+    raises IndexError and closes the file itself, so no ResourceWarning is
+    emitted.
+    """
     datafile = tmp_path / "data.txt"
     cdfile = tmp_path / "coldefs.txt"
     datafile.write_text("1 2.0\n", encoding="utf-8")
     cdfile.write_text("MALFORMED_LINE\n", encoding="utf-8")
 
-    with pytest.raises(IndexError):
-        fits.BinTableHDU.load(datafile=datafile, cdfile=cdfile)
+    # Clean up files leaked by earlier tests now, so they are not counted here.
+    gc.collect()
 
-    # Verify files are closed and can be unlinked immediately (prevents WinError 32 on Windows)
-    cdfile.unlink()
-    datafile.unlink()
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always", ResourceWarning)
+        with pytest.raises(IndexError):
+            fits.BinTableHDU.load(datafile=datafile, cdfile=cdfile)
+
+    assert [str(w.message) for w in record] == []
+
+
+def test_load_closes_datafile_on_error(tmp_path):
+    """
+    BinTableHDU.load() with a datafile path whose variable-length array
+    length is not a number raises ValueError and closes the file itself, so
+    no ResourceWarning is emitted.
+    """
+    datafile = tmp_path / "data.txt"
+    datafile.write_text("VLA_Length= x\n", encoding="utf-8")
+
+    # Clean up files leaked by earlier tests now, so they are not counted here.
+    gc.collect()
+
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always", ResourceWarning)
+        with pytest.raises(ValueError, match="invalid literal for int"):
+            fits.BinTableHDU.load(datafile=datafile)
+
+    assert [str(w.message) for w in record] == []
+
+
+def _raise_oserror(*args):
+    raise OSError("simulated write failure")
+
+
+def test_dump_closes_datafile_on_error(tmp_path, monkeypatch):
+    """
+    BinTableHDU.dump() with a datafile path, when writing the data raises
+    OSError, closes the file itself, so no ResourceWarning is emitted.
+    """
+    hdu = fits.BinTableHDU.from_columns([fits.Column(name="a", format="J", array=[1])])
+    # BinTableHDU._dump_data reads each column's format while writing rows.
+    monkeypatch.setattr(fits.Column, "format", property(_raise_oserror))
+
+    # Clean up files leaked by earlier tests now, so they are not counted here.
+    gc.collect()
+
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always", ResourceWarning)
+        with pytest.raises(OSError, match="simulated write failure"):
+            hdu.dump(datafile=tmp_path / "data.txt")
+
+    assert [str(w.message) for w in record] == []
+
+
+def test_dump_closes_cdfile_on_error(tmp_path, monkeypatch):
+    """
+    BinTableHDU.dump() with a cdfile path, when writing the column definitions
+    raises OSError, closes the file itself, so no ResourceWarning is emitted.
+    """
+    hdu = fits.BinTableHDU.from_columns([fits.Column(name="a", format="J", array=[1])])
+    # Of the dump helpers, only BinTableHDU._dump_coldefs reads Column.disp.
+    monkeypatch.setattr(fits.Column, "disp", property(_raise_oserror))
+
+    # Clean up files leaked by earlier tests now, so they are not counted here.
+    gc.collect()
+
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always", ResourceWarning)
+        with pytest.raises(OSError, match="simulated write failure"):
+            hdu.dump(datafile=tmp_path / "data.txt", cdfile=tmp_path / "coldefs.txt")
+
+    assert [str(w.message) for w in record] == []

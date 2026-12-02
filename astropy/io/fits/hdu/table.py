@@ -1244,11 +1244,9 @@ class BinTableHDU(_TableBaseHDU):
             root = os.path.splitext(self._file.name)[0]
             fileobj = root + ".txt"
 
-        close_file = False
-
-        if isinstance(fileobj, str):
-            fileobj = open(fileobj, "w")
-            close_file = True
+        if isinstance(fileobj, path_like):
+            with open(fileobj, "w") as f:
+                return self._dump_data(f)
 
         linewriter = csv.writer(fileobj, dialect=FITSTableDumpDialect)
 
@@ -1304,19 +1302,15 @@ class BinTableHDU(_TableBaseHDU):
                     else:
                         line.append(format_value(row[column.name], array_format))
             linewriter.writerow(line)
-        if close_file:
-            fileobj.close()
 
     def _dump_coldefs(self, fileobj):
         """
         Write the column definition parameters in the ASCII format read by
         BinTableHDU.load() to fileobj.
         """
-        close_file = False
-
-        if isinstance(fileobj, str):
-            fileobj = open(fileobj, "w")
-            close_file = True
+        if isinstance(fileobj, path_like):
+            with open(fileobj, "w") as f:
+                return self._dump_coldefs(f)
 
         # Process each column of the table and output the result to the
         # file one at a time
@@ -1329,9 +1323,6 @@ class BinTableHDU(_TableBaseHDU):
             ]
             fileobj.write(" ".join(line))
             fileobj.write("\n")
-
-        if close_file:
-            fileobj.close()
 
     @classmethod
     def _load_data(cls, fileobj, coldefs=None):
