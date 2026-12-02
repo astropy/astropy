@@ -5,6 +5,7 @@ Functions, including ufuncs, are tested in test_functions.py
 """
 
 import operator
+import pickle
 import sys
 
 import numpy as np
@@ -505,6 +506,18 @@ class TestMaskedArrayCopyFilled(MaskedArraySetup):
         assert_array_equal(ma_copy.mask, self.ma.mask)
         assert not np.may_share_memory(ma_copy.unmasked, self.ma.unmasked)
         assert not np.may_share_memory(ma_copy.mask, self.ma.mask)
+
+    @pytest.mark.parametrize("protocol", range(pickle.HIGHEST_PROTOCOL + 1))
+    @pytest.mark.parametrize("attr", ["ma", "msa"])
+    def test_pickle(self, attr, protocol):
+        # Regression test for gh-19154: the mask was lost for MaskedNDArray.
+        m = getattr(self, attr)
+        for item in (m, m[::2]):
+            m2 = pickle.loads(pickle.dumps(item, protocol=protocol))
+            assert type(m2) is type(item)
+            assert_masked_equal(m2, item)
+            # The unpickled instance should be fully functional.
+            assert_masked_equal(m2[1:], item[1:])
 
     @pytest.mark.parametrize("fill_value", (0, 1))
     def test_filled(self, fill_value):
