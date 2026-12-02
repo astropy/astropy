@@ -204,10 +204,10 @@ class HTMLHeader(core.BaseHeader):
         for name in self.names:
             if isinstance(name, tuple):
                 col = core.Column(name=name[0])
-                col.colspan = max(min(int(name[1]), 1000), 1)
+                col.colspan = max(int(name[1]), 1)
                 self.cols.append(col)
                 new_names.append(name[0])
-                for i in range(1, int(name[1])):
+                for i in range(1, col.colspan):
                     # Add dummy columns
                     self.cols.append(core.Column(""))
                     new_names.append("")
