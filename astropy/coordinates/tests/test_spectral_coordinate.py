@@ -456,6 +456,23 @@ def test_replicate():
     assert_quantity_allclose(sc_init_ref, [6000, 5000] * u.AA)
 
 
+@pytest.mark.parametrize("attribute", ["observer", "target"])
+def test_replicate_with_empty_coordinate(attribute):
+    position = CartesianRepresentation(
+        np.ones((3, 2)) * u.kpc,
+        differentials=CartesianDifferential(np.zeros((3, 2)) * u.km / u.s),
+    )
+    coord = ICRS(position)
+    spectral = SpectralCoord([4000, 5000] * u.AA, observer=coord, target=coord)
+    empty_spectral = spectral[:0]
+    empty_coord = getattr(empty_spectral, attribute)[:0]
+
+    replica = empty_spectral.replicate(**{attribute: empty_coord})
+
+    assert getattr(replica, attribute).size == 0
+    assert getattr(spectral, attribute).size == 2
+
+
 def test_with_observer_stationary_relative_to():
     # Simple tests of with_observer_stationary_relative_to to cover different
     # ways of calling it

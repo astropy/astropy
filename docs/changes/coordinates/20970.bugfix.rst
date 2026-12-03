@@ -1,0 +1,2 @@
+Preserve explicitly supplied zero-length observer and target coordinates in
+``SpectralCoord.replicate``.
