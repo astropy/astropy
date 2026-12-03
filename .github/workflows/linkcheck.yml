@@ -1,0 +1,43 @@
+name: Linkcheck
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Run weekly
+    - cron: '6 6 * * 6'
+  pull_request:
+    # We also want this workflow triggered if the 'linkcheck' label is added
+    # or present when PR is updated
+    types:
+      - synchronize
+      - labeled
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linkcheck:
+    if: |
+      github.repository == 'astropy/astropy' && (
+        github.event_name == 'schedule' ||
+        github.event_name == 'workflow_dispatch' ||
+        contains(github.event.pull_request.labels.*.name, 'linkcheck')
+      )
+    uses: OpenAstronomy/github-actions-workflows/.github/workflows/tox.yml@1285b95e32c783cfa40eb2ffbd6ca4cd023fb884  # v3.2.2
+    with:
+      submodules: false
+      coverage: ''
+      libraries: |
+        apt:
+          - language-pack-de
+          - tzdata
+          - graphviz
+      envs: |
+        - name: Documentation link check
+          linux: linkcheck
+          python-version: '3.14'
+          posargs: --color
