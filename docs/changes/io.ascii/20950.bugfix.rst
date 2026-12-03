@@ -1,0 +1,2 @@
+The HTML reader now treats ``colspan`` values below 1 as 1 as browsers do.
+Previously ``colspan=0`` made the reader hang.
