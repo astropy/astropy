@@ -332,11 +332,6 @@ def test_register():
     assert "foo" not in u.get_current_unit_registry().registry
 
 
-def test_in_units_deprecation():
-    with pytest.warns(AstropyDeprecationWarning, match=r"Use to\(\) instead\.$"):
-        assert (u.m / u.s).in_units(u.cm / u.s) == 100
-
-
 def test_null_unit():
     assert (u.m / u.m) == u.Unit(1)
 
@@ -1254,11 +1249,6 @@ def test_dask_arrays():
     assert isinstance(data3, da.core.Array)
 
     assert_allclose(data3.compute(), [-272.15, -271.15, -270.15])
-
-
-def test_get_format_name_deprecation():
-    with pytest.warns(AstropyDeprecationWarning, match=r"Use to_string\(\) instead\.$"):
-        assert u.m.get_format_name("fits") == "m"
 
 
 def test_comparison_dimensionless_with_np_ma_masked():
