@@ -1465,9 +1465,10 @@ class _UnitRegistry:
 
 
 class _UnitContext(ContextDecorator):
-    def __init__(self, init=[], equivalencies=[], command=None, args=(), **kwargs):
+    def __init__(self, init=[], equivalencies=[], *, command=None, args=(), **kwargs):
         new_registry = _UnitRegistry(init=init, equivalencies=equivalencies)
-        getattr(new_registry, command)(*args, **kwargs)
+        if command is not None:
+            getattr(new_registry, command)(*args, **kwargs)
         _unit_registries.append(new_registry)
 
     def __enter__(self) -> None:
