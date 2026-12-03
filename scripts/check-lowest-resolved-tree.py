@@ -62,7 +62,9 @@ def generate_tree(debug: bool) -> str:
     )
 
     if not uv_lock.exists():
-        raise AssertionError(f"stdout: {cp.stdout.decode()}\nstderr: {cp.stderr.decode()}")
+        raise AssertionError(
+            f"stdout: {cp.stdout.decode()}\nstderr: {cp.stderr.decode()}"
+        )
     if uv_lock.stat().st_mtime > uv_lock_st_mtime:
         # uv.lock was created or modified: restore previous state
         if uv_lock_content is None:
