@@ -1,7 +1,8 @@
 An image HDU whose ``BZERO``, ``BSCALE`` or ``BLANK`` card cannot be parsed
 no longer stops a FITS file from being read: that HDU and the ones after it
 are now read, and accessing the data of that HDU raises a ``VerifyError``
-unless the file is opened with ``do_not_scale_image_data=True``.
+unless the file is opened with ``do_not_scale_image_data=True``, or
+``ignore_blank=True`` for ``BLANK``.
 
 Header values with a comma as the decimal separator, such as
 ``BZERO = 0,5``, which a FITS writer running in a de_DE locale might

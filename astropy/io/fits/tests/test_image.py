@@ -1373,6 +1373,33 @@ def test_nan_bzero_card_do_not_scale(tmp_path):
         assert hdul[0].data.dtype == ">i2"
 
 
+def test_nan_blank_card_data_raises_names_ignore_blank(tmp_path):
+    """
+    Reading .data of an image HDU with an unquoted BLANK = nan card raises
+    VerifyError that suggests opening the file with ignore_blank=True.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, "BLANK", 999, "nan")
+    with fits.open(filename) as hdul:
+        with pytest.raises(fits.VerifyError, match="ignore_blank=True"):
+            hdul[0].data
+
+
+@pytest.mark.filterwarnings("ignore:Invalid value for 'BLANK' keyword")
+def test_nan_blank_card_edit_header_and_fix(tmp_path):
+    """
+    HDUList.writeto with output_verify="silentfix" on a file whose image HDU
+    has an unquoted BLANK = nan card, after OBSERVER is added to that header,
+    writes BLANK as the string 'nan'.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, "BLANK", 999, "nan")
+    with fits.open(filename) as hdul:
+        hdul[0].header["OBSERVER"] = "me"
+        hdul.writeto(tmp_path / "fixed.fits", output_verify="silentfix")
+    assert fits.getheader(tmp_path / "fixed.fits")["BLANK"] == "nan"
+
+
 def test_nan_blank_card_ignore_blank(tmp_path):
     """
     fits.open with ignore_blank=True returns the stored int16 data of an image

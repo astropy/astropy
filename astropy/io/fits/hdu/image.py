@@ -435,7 +435,12 @@ class _ImageBaseHDU(_ValidHDU):
             self._header.remove(f"NAXIS{idx}", ignore_missing=True)
 
         if "BLANK" in self._header:
-            self._blank = self._header["BLANK"]
+            try:
+                self._blank = self._header["BLANK"]
+            except VerifyError:
+                # Keep self._blank. An unparsable BLANK read with the HDU is
+                # reported when the data is scaled, and verify can fix the card.
+                pass
 
         # Add BSCALE/BZERO to header if data is unsigned int.
         self._update_pseudo_int_scale_keywords()
@@ -833,10 +838,14 @@ class _ImageBaseHDU(_ValidHDU):
             return raw_data
 
         if self._unparsable_scale_keywords:
+            keyword = self._unparsable_scale_keywords[0]
+            if keyword == "BLANK":
+                advice = "ignore_blank=True to read the data without BLANK"
+            else:
+                advice = "do_not_scale_image_data=True to read the unscaled data"
             raise VerifyError(
-                f"Unparsable card ({self._unparsable_scale_keywords[0]}), so the "
-                "data cannot be scaled. Open the file with "
-                "do_not_scale_image_data=True to read the unscaled data."
+                f"Unparsable card ({keyword}), so the data cannot be scaled. "
+                f"Open the file with {advice}."
             )
 
         if self._orig_bzero == 0 and self._orig_bscale == 1 and self._blank is None:
