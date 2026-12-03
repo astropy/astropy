@@ -3,8 +3,8 @@ name: Linkcheck
 on:
   workflow_dispatch:
   schedule:
-    # run monthly
-    - cron: '6 6 6 * *'
+    # Run weekly
+    - cron: '6 6 * * 6'
   pull_request:
     # We also want this workflow triggered if the 'linkcheck' label is added
     # or present when PR is updated
