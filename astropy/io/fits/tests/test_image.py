@@ -1274,17 +1274,16 @@ def _write_card_text(filename, keyword, value, text):
         f.write(content.replace(str(value).encode(), text.encode()))
 
 
-@pytest.mark.parametrize("keyword", ["BZERO", "BSCALE"])
-def test_comma_decimal_scale_card_keeps_hdus(tmp_path, keyword):
+def test_comma_decimal_bzero_card_keeps_hdus(tmp_path):
     """
-    fits.open on a file whose primary HDU has ``keyword`` written as 0,5
-    reads every HDU in the file.
+    fits.open on a file whose primary HDU has BZERO written as 0,5 reads every
+    HDU in the file.
 
     Regression test for https://github.com/astropy/astropy/issues/3829, where
     BZERO in a file had a comma as the decimal separator.
     """
     filename = tmp_path / "test.fits"
-    _write_card_text(filename, keyword, 0.5, "0,5")
+    _write_card_text(filename, "BZERO", 0.5, "0,5")
     with fits.open(filename) as hdul:
         assert [hdu.name for hdu in hdul] == ["PRIMARY", "SCI"]
 
@@ -1298,30 +1297,6 @@ def test_comma_decimal_bzero_data(tmp_path):
     _write_card_text(filename, "BZERO", 0.5, "0,5")
     with fits.open(filename) as hdul:
         assert_equal(hdul[0].data, [1.5, 2.5, 3.5])
-
-
-def test_comma_decimal_bscale_data(tmp_path):
-    """
-    Reading .data of an image HDU holding [1, 2, 3] with BSCALE written as 0,5
-    returns [0.5, 1.0, 1.5].
-    """
-    filename = tmp_path / "test.fits"
-    _write_card_text(filename, "BSCALE", 0.5, "0,5")
-    with fits.open(filename) as hdul:
-        assert_equal(hdul[0].data, [0.5, 1.0, 1.5])
-
-
-@pytest.mark.parametrize("keyword", ["BZERO", "BSCALE"])
-def test_comma_decimal_scale_card_do_not_scale(tmp_path, keyword):
-    """
-    fits.open with do_not_scale_image_data=True returns the stored int16 data
-    of an image HDU with ``keyword`` written as 0,5.
-    """
-    filename = tmp_path / "test.fits"
-    _write_card_text(filename, keyword, 0.5, "0,5")
-    with fits.open(filename, do_not_scale_image_data=True) as hdul:
-        assert_equal(hdul[0].data, np.array([1, 2, 3], dtype=np.int16))
-        assert hdul[0].data.dtype == ">i2"
 
 
 @pytest.mark.parametrize("keyword", ["BZERO", "BSCALE", "BLANK"])

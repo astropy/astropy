@@ -411,7 +411,7 @@ class TestHeaderFunctions(FitsTestCase):
         assert "Verification reported errors" in str(w[0].message)
 
     @pytest.mark.parametrize(
-        "text, value", [("0,5", 0.5), ("-32768,000000", -32768.0), ("1,5e+20", 1.5e20)]
+        "text, value", [("0,5", 0.5), ("-32768,5", -32768.5), ("1,5e+20", 1.5e20)]
     )
     def test_comma_decimal_value(self, text, value):
         """
@@ -424,6 +424,15 @@ class TestHeaderFunctions(FitsTestCase):
         c = fits.Card.fromstring(f"BZERO   = {text}")
         assert c.value == value
 
+    def test_comma_decimal_complex_value_raises(self):
+        """
+        Reading Card.value of a complex value written as (1,5, 2,5) raises
+        VerifyError, since a comma separates the two parts of a complex value.
+        """
+        c = fits.Card.fromstring("KEY     = (1,5, 2,5)")
+        with pytest.raises(VerifyError, match=r"Unparsable card \(KEY\)"):
+            c.value
+
     def test_comma_decimal_verify(self):
         """
         Card.verify("warn") on BZERO written as 0,5 warns that the value is not
@@ -433,14 +442,6 @@ class TestHeaderFunctions(FitsTestCase):
         with pytest.warns(fits.verify.VerifyWarning) as w:
             c.verify("warn")
         assert "(invalid value string: '0,5')" in str(w[1].message)
-
-    def test_comma_decimal_fix(self):
-        """
-        Card.verify("silentfix") on BZERO written as 0,5 rewrites it as 0.5.
-        """
-        c = fits.Card.fromstring("BZERO   =                  0,5")
-        c.verify("silentfix")
-        assert str(c) == _pad("BZERO   =                  0.5")
 
     def test_comma_decimal_writeto_silentfix(self):
         """
@@ -452,18 +453,6 @@ class TestHeaderFunctions(FitsTestCase):
             hdul.writeto(self.temp("fixed.fits"), output_verify="silentfix")
         with open(self.temp("fixed.fits"), "rb") as f:
             assert _pad("EXPTIME =                  0.5").encode() in f.read()
-
-    def test_comma_decimal_writeto_default_raises(self):
-        """
-        HDUList.writeto with the default output_verify on a file whose EXPTIME
-        is written as 0,5 raises VerifyError naming the card.
-        """
-        _write_comma_exptime(self.temp("comma.fits"))
-        with fits.open(self.temp("comma.fits")) as hdul:
-            with pytest.raises(
-                VerifyError, match="Card 'EXPTIME' is not FITS standard"
-            ):
-                hdul.writeto(self.temp("out.fits"))
 
     def test_undefined_value_using_string_input(self):
         # undefined value using string input

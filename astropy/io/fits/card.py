@@ -61,7 +61,7 @@ class Card(_Verify):
     # NFSC numbers may also have a comma as the decimal separator, as a FITS
     # writer running in a de_DE locale might incorrectly write them. Not
     # allowed inside complex values, where a comma separates the two parts.
-    _digits_comma_NFSC = r"([.,]\d+|\d+([.,]\d*)?) *([deDE] *[+-]? *\d+)?"
+    _digits_comma_NFSC = r"(\.\d+|\d+([.,]\d*)?) *([deDE] *[+-]? *\d+)?"
     _numr_comma_NFSC = r"[+-]? *" + _digits_comma_NFSC
 
     # This regex helps delete leading zeros from numbers, otherwise
