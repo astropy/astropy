@@ -1,0 +1,4 @@
+An image HDU whose ``BZERO``, ``BSCALE`` or ``BLANK`` card cannot be parsed
+no longer stops a FITS file from being read: that HDU and the ones after it
+are now read, and accessing the data of that HDU raises a ``VerifyError``
+unless the file is opened with ``do_not_scale_image_data=True``.

@@ -1257,3 +1257,108 @@ def test_int8(tmp_path):
         assert hdul[0].header["BSCALE"] == 1.0
         assert_equal(hdul[0].data, img)
         assert hdul[0].data.dtype == img.dtype
+
+
+def _write_card_text(filename, keyword, value, text):
+    """
+    Write a primary HDU holding int16 data and ``keyword = value``, followed
+    by an image extension named SCI, then replace the value in the file with
+    ``text``, which must be as long.
+    """
+    primary = fits.PrimaryHDU(np.array([1, 2, 3], dtype=np.int16))
+    primary.header[keyword] = value
+    fits.HDUList([primary, fits.ImageHDU(name="SCI")]).writeto(filename)
+    with open(filename, "rb") as f:
+        content = f.read()
+    with open(filename, "wb") as f:
+        f.write(content.replace(str(value).encode(), text.encode()))
+
+
+@pytest.mark.parametrize("keyword", ["BZERO", "BSCALE"])
+def test_comma_decimal_scale_card_keeps_hdus(tmp_path, keyword):
+    """
+    fits.open on a file whose primary HDU has ``keyword`` written as 0,5
+    reads every HDU in the file.
+
+    Regression test for https://github.com/astropy/astropy/issues/3829, where
+    a FITS writer running in a German locale used a comma as the decimal
+    separator.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, keyword, 0.5, "0,5")
+    with fits.open(filename) as hdul:
+        assert [hdu.name for hdu in hdul] == ["PRIMARY", "SCI"]
+
+
+@pytest.mark.parametrize("keyword", ["BZERO", "BSCALE"])
+def test_comma_decimal_scale_card_data_raises(tmp_path, keyword):
+    """
+    Reading .data of an image HDU with ``keyword`` written as 0,5 raises
+    VerifyError naming the card.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, keyword, 0.5, "0,5")
+    with fits.open(filename) as hdul:
+        with pytest.raises(fits.VerifyError, match=rf"Unparsable card \({keyword}\)"):
+            hdul[0].data
+
+
+@pytest.mark.parametrize("keyword", ["BZERO", "BSCALE"])
+def test_comma_decimal_scale_card_section_raises(tmp_path, keyword):
+    """
+    Reading .section of an image HDU with ``keyword`` written as 0,5 raises
+    VerifyError naming the card.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, keyword, 0.5, "0,5")
+    with fits.open(filename) as hdul:
+        with pytest.raises(fits.VerifyError, match=rf"Unparsable card \({keyword}\)"):
+            hdul[0].section[:2]
+
+
+@pytest.mark.parametrize("keyword", ["BZERO", "BSCALE"])
+def test_comma_decimal_scale_card_do_not_scale(tmp_path, keyword):
+    """
+    fits.open with do_not_scale_image_data=True returns the stored int16 data
+    of an image HDU with ``keyword`` written as 0,5.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, keyword, 0.5, "0,5")
+    with fits.open(filename, do_not_scale_image_data=True) as hdul:
+        assert_equal(hdul[0].data, np.array([1, 2, 3], dtype=np.int16))
+        assert hdul[0].data.dtype == ">i2"
+
+
+def test_nan_blank_card_keeps_hdus(tmp_path):
+    """
+    fits.open on a file whose primary HDU has an unquoted BLANK = nan card
+    reads every HDU in the file.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, "BLANK", 999, "nan")
+    with fits.open(filename) as hdul:
+        assert [hdu.name for hdu in hdul] == ["PRIMARY", "SCI"]
+
+
+def test_nan_blank_card_data_raises(tmp_path):
+    """
+    Reading .data of an image HDU with an unquoted BLANK = nan card raises
+    VerifyError naming the card.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, "BLANK", 999, "nan")
+    with fits.open(filename) as hdul:
+        with pytest.raises(fits.VerifyError, match=r"Unparsable card \(BLANK\)"):
+            hdul[0].data
+
+
+def test_nan_blank_card_ignore_blank(tmp_path):
+    """
+    fits.open with ignore_blank=True returns the stored int16 data of an image
+    HDU with an unquoted BLANK = nan card.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, "BLANK", 999, "nan")
+    with fits.open(filename, ignore_blank=True) as hdul:
+        assert_equal(hdul[0].data, np.array([1, 2, 3], dtype=np.int16))
+        assert hdul[0].data.dtype == ">i2"
