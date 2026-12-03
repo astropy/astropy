@@ -1632,7 +1632,7 @@ def test_quantity_invalid_unit_string():
         TypeError,
         match=(
             "^products involving a unit and a 'str' instance are disallowed since "
-            r"v9\.0\. Convert 'm' to a unit explicitly\.$"
+            r"v9\.0\. Convert 'foo' to a unit explicitly\.$"
         ),
     ):
         "foo" * u.m
