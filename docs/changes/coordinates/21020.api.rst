@@ -1,0 +1,1 @@
+``concatenate_representations`` and ``concatenate`` are now formally deprecated (previously pending deprecation) in favor of ``numpy.concatenate``.

@@ -18,6 +18,7 @@ from astropy import units as u
 from astropy.constants import c
 from astropy.io import ascii
 from astropy.utils import data, deprecated
+from astropy.utils.exceptions import AstropyDeprecationWarning
 
 from .builtin_frames import GCRS, PrecessedGeocentric
 from .builtin_frames.utils import get_jd12
@@ -286,7 +287,7 @@ def _concatenate_components(reps_difs, names):
     ]
 
 
-@deprecated("7.2", alternative="np.concatenate", pending=True)
+@deprecated("9.0", alternative="np.concatenate")
 def concatenate_representations(reps):
     """
     Combine multiple representation objects into a single instance by
@@ -319,6 +320,8 @@ def concatenate_representations(reps):
     output type and the number is forced to be that of the first
     representation, and differentials on the later representations are ignored
     if the first one does not have them.
+
+    As of astropy 9.0, this function is deprecated in favor of `numpy.concatenate`.
 
     """
     if not isinstance(reps, (Sequence, np.ndarray)):
@@ -362,7 +365,7 @@ def concatenate_representations(reps):
     return new_rep
 
 
-@deprecated("7.2", alternative="np.concatenate", pending=True)
+@deprecated("9.0", alternative="np.concatenate")
 def concatenate(coords):
     """
     Combine multiple coordinate objects into a single
@@ -395,6 +398,8 @@ def concatenate(coords):
     all not have velocities; and (iv) non-frame attributes are removed
     instead of copied from the first |SkyCoord|.
 
+    As of astropy 9.0, this function is deprecated in favor of `numpy.concatenate`.
+
     """
     if getattr(coords, "isscalar", False) or not np.iterable(coords):
         raise TypeError("The argument to concatenate must be iterable")
@@ -408,8 +413,8 @@ def concatenate(coords):
                 f"All inputs must have equivalent frames: {sc} != {scs[0]}"
             )
 
-    # TODO: this can be changed to SkyCoord.from_representation() for a speed
-    # boost when we switch to using classmethods
-    return SkyCoord(
-        concatenate_representations([c.data for c in coords]), frame=scs[0].frame
-    )
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=AstropyDeprecationWarning)
+        return SkyCoord(
+            concatenate_representations([c.data for c in coords]), frame=scs[0].frame
+        )
