@@ -1,4 +1,3 @@
-:meth:`~astropy.io.fits.BinTableHDU.load` and
-:meth:`~astropy.io.fits.BinTableHDU.dump` now close the files they open when
-reading or writing them fails, instead of leaving them open until garbage
+``BinTableHDU.load()`` and ``BinTableHDU.dump()`` now close the files they open
+when reading or writing them fails, instead of leaving them open until garbage
 collection. On Windows the open file could not be removed or renamed.
