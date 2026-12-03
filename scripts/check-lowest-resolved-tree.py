@@ -61,7 +61,7 @@ def generate_tree(debug: bool) -> str:
         capture_output=True,
     )
 
-    assert uv_lock.exists()
+    assert uv_lock.exists(), cp.stdout.decode()
     if uv_lock.stat().st_mtime > uv_lock_st_mtime:
         # uv.lock was created or modified: restore previous state
         if uv_lock_content is None:
