@@ -62,6 +62,7 @@ WHATSNEW_DIR = Path("docs", "whatsnew")
 GH_GRAPHQL = "https://api.github.com/graphql"
 VERSION_RE = re.compile(r"^\d+\.\d+$")
 RELEASE_TAG_RE = re.compile(r"^v\d+\.\d+\.\d+$")
+EXCLUDE_NAMES = ["github-actions"]
 
 T = TypeVar("T")
 
@@ -242,7 +243,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     current = shortlog(f"{prev_tag}..HEAD")
     previous_names = {n for _, n in shortlog(prev_tag)}
-    current_names = {n for _, n in current}
+    current_names = {n for _, n in current if n not in EXCLUDE_NAMES}
+
     new = current_names - previous_names
 
     ncommits = int(git("rev-list", "--count", f"{prev_tag}..HEAD"))
@@ -252,19 +254,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(counts.message, file=sys.stderr)
         return 1
 
-    bullets = "\n".join(f"  -  {n}" + ("  *" if n in new else "") for _, n in current)
+    bullets = "\n".join(
+        f"  -  {n}" + ("  *" if n in new else "") for n in sorted(current_names)
+    )
 
     stats = textwrap.dedent(f"""\
-        * {ncommits} commits have been added since {short}
-        * {counts.issues} issues have been closed since {short}
-        * {counts.prs} pull requests have been merged since {short}
-        * {len(current_names)} people have contributed since {short}
+        * {ncommits} commits have been added
+        * {counts.issues} issues have been closed
+        * {counts.prs} pull requests have been merged
+        * {len(current_names)} contributors have helped improve the package
         * {len(new)} of which are new contributors""")
 
     # dedent the template before interpolating the (multi-line) bullets, so their
     # own indentation is preserved rather than being clipped by dedent.
     contributors = textwrap.dedent("""\
-        The people who have contributed to the code for this release are:
+        The contributors to the code for this release are:
 
         .. hlist::
           :columns: 4

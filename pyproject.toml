@@ -762,6 +762,7 @@ ignore-words-list = """
     dum,
     fo,
     hel,
+    komma,
     lightyear,
     lond,
     nax,

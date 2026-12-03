@@ -21,16 +21,20 @@ In particular, this release includes:
 * :ref:`whatsnew-8.1-wcs-init`
 * :ref:`whatsnew-8.1-wcsaxes-quantities`
 * :ref:`whatsnew-8.1-votable-1.6`
+* :ref:`whatsnew-8.1-performance`
+* :ref:`whatsnew-8.1-dependencies`
 
 In addition to these major changes, Astropy v8.1 includes a large number of
 smaller improvements and bug fixes, which are described in the :ref:`changelog`.
-By the numbers:
+By the numbers, since v8.0:
 
 .. release-summary-start
 
-* X issues have been closed since v8.0
-* X pull requests have been merged since v8.0
-* X distinct people have contributed code
+* 1125 commits have been added
+* 374 issues have been closed
+* 209 pull requests have been merged
+* 84 contributors have helped improve the package
+* 40 of which are new contributors
 
 .. release-summary-end
 
@@ -45,26 +49,27 @@ API, please see the :ref:`changelog`.
 Faster Time string formats
 ==========================
 
-Converting a :class:`~astropy.time.Time` to one of the string-based formats
-(``iso``, ``isot``, ``yday``, ``fits`` or ``datetime64``) is now done with
-array operations instead of a Python loop over the individual times. For large
-arrays this is more than ten times faster, which speeds up printing a ``Time``
-and writing tables that contain a time column.
+Representing a :class:`~astropy.time.Time` in one of the ``iso``, ``isot``,
+``yday``, ``fits`` or ``datetime64`` formats is now done with array operations
+instead of a Python loop over the individual times. For large arrays this is
+more than ten times faster, which speeds up printing a ``Time`` and writing
+tables that contain a time column.
 
 .. _whatsnew-8.1-faster-table-joins:
 
 Faster Table joins
 ==================
 
-The :func:`astropy.table.join` function now has the ability to use `pandas.merge
+The :func:`astropy.table.join` function can now use `pandas.merge
 <https://pandas.pydata.org/docs/reference/api/pandas.merge.html>`_ as the internal
-engine for join operations. This can speed up the join by up to ~10x for large tables
-relative to astropy 8.0. This is supported with a new ``engine`` option that can have
-the values ``"astropy"``, ``"pandas"``, and ``"auto"``. The ``"auto"`` mode uses pandas
-if it is available and otherwise falls back to the built-in astropy join implementation.
+engine for join operations, which can make joins of large tables up to about 10 times
+faster than in astropy 8.0. The engine is selected with the new ``engine`` argument,
+which can be ``"astropy"`` (the default), ``"pandas"``, or ``"auto"``. The ``"auto"``
+option uses pandas if it is installed and otherwise falls back to the built-in astropy
+implementation.
 
-In addition, the built-in astropy join was sped up by a factor of ~2x for the common
-case of a single join column.
+In addition, the built-in astropy join is now about twice as fast for the common case
+of a single join column.
 
 .. _whatsnew-8.1-quantity-int-config:
 
@@ -78,9 +83,9 @@ large values that ``float64`` cannot represent exactly.
 
 This is now controlled by a new configuration item,
 `astropy.units.quantity.conf.quantity_convert_int_to_float
-<astropy.units.quantity.Conf.quantity_convert_int_to_float>`, which takes one of three values: ``default``,
-``always``, or ``never``. An explicit ``dtype`` argument is always honored regardless of
-the configuration.
+<astropy.units.quantity.Conf.quantity_convert_int_to_float>`, which takes one of
+three values: ``default``, ``always``, or ``never``. An explicit ``dtype`` argument
+is always honored regardless of the configuration.
 
 For example::
 
@@ -114,14 +119,15 @@ and that conversion used to cast the values to float. It now keeps the integer
     <Quantity 2741100559643251862>
 
 Previously the identifier above came back as ``<Quantity 2.74110056e+18>``, a
-different number from the one that went in. This is an API change: code that relied on such a column
-being float may need updating, and integer division or overflow behavior now
-applies where floating point behavior did before.
+different number from the one that went in. This is an API change: code that relied
+on such a column being float may need updating, and integer division and overflow
+behavior now applies where floating-point behavior did before.
 
-To restore the previous behavior, set the `astropy.units.quantity.conf.quantity_convert_int_to_float
-<astropy.units.quantity.Conf.quantity_convert_int_to_float>`
-configuration value to ``always``, either in your configuration file or for a block of
-code with :meth:`~astropy.config.ConfigNamespace.set_temp`.
+To restore the previous behavior, set the
+`astropy.units.quantity.conf.quantity_convert_int_to_float
+<astropy.units.quantity.Conf.quantity_convert_int_to_float>` configuration item to
+``always``, either in your configuration file or for a block of code with
+:meth:`~astropy.config.ConfigNamespace.set_temp`.
 
 .. _whatsnew-8.1-reading-int-columns:
 
@@ -129,14 +135,15 @@ Reading files with integer columns that have units
 ==================================================
 
 Reading a file into a |QTable| goes through the same conversion, so an integer
-column with a unit read from VOTable, FITS, ECSV, HDF5 or parquet now keeps its
+column with a unit read from VOTable, FITS, ECSV, HDF5 or Parquet now keeps its
 ``dtype`` rather than being cast to float.
 
-This is strictly speaking an API change, but it is really a bug fix: the previous
-behavior corrupted values that the file itself stored exactly, with nothing to indicate
-that anything had been lost. Setting `astropy.units.quantity.conf.quantity_convert_int_to_float
-<astropy.units.quantity.Conf.quantity_convert_int_to_float>`
-to ``always`` restores the previous behavior if needed.
+Strictly speaking this is an API change, but it is really a bug fix: the previous
+behavior corrupted values that the file itself stored exactly, with nothing to
+indicate that anything had been lost. Setting
+`astropy.units.quantity.conf.quantity_convert_int_to_float
+<astropy.units.quantity.Conf.quantity_convert_int_to_float>` to ``always`` restores
+the previous behavior if needed.
 
 .. _whatsnew-8.1-pyodide-wheels:
 
@@ -144,10 +151,10 @@ WebAssembly (Pyodide) wheels
 ============================
 
 Astropy now builds and publishes WebAssembly wheels (``pyemscripten_*_wasm32``, see
-:pep:`776` and :pep:`783`) alongside its native wheels. This means ``astropy`` can be
-installed with ``pip`` (for example via ``micropip``) under `Pyodide
-<https://pyodide.org>`_ and PyScript, rather than relying on the copy vendored in the
-Pyodide distribution.
+:pep:`776` and :pep:`783`) alongside its native wheels. This means that ``astropy``
+can be installed from PyPI under `Pyodide <https://pyodide.org>`_ and PyScript (for
+example with ``micropip``), rather than relying on the copy vendored in the Pyodide
+distribution.
 
 .. _whatsnew-8.1-wcs-init:
 
@@ -166,14 +173,13 @@ to create a celestial WCS from a center coordinate and a field of view:
 >>> wcs = skycoord_to_celestial_wcs(center, fov=fov,
 ...                                 pixel_angular_size=[-0.005, 0.005] * u.deg)
 
-Alternatively, for finer grain control, one can also instantiate with an image shape
-rather than with the desired field of view:
+Alternatively, for finer-grained control, the image shape can be given instead of
+the field of view:
 
 >>> center = SkyCoord(266.4, -29, unit="deg")
 >>> image_shape = [80, 40]
 >>> wcs = skycoord_to_celestial_wcs(center, pixel_shape=image_shape,
 ...                                 pixel_angular_size=[-0.005, 0.005] * u.deg)
-
 
 .. _whatsnew-8.1-wcsaxes-quantities:
 
@@ -189,17 +195,18 @@ example arcseconds could be interpreted as degrees. Now the following plots
 points at the correct positions whatever the world units of the WCS are::
 
     import astropy.units as u
+    import matplotlib.pyplot as plt
 
     ax = plt.subplot(projection=wcs)
     ax.plot(100 * u.arcsec, 50 * u.arcsec, "o", transform=ax.get_transform("world"))
     ax.scatter([10, 20] * u.arcmin, [5, 6] * u.arcmin, transform=ax.get_transform("icrs"))
 
 Without a transform, values are pixel coordinates, so quantities then have to
-be in pixels (``u.pix``).
-Quantities in units that cannot be converted to those that the transform
-expects raise an error. The interpretation of plain numbers has not changed:
-these are in the world units of the WCS for ``ax.get_transform("world")`` and
-in degrees for celestial frames such as ``ax.get_transform("icrs")``.
+be in pixels (``u.pix``). Quantities in units that cannot be converted to those
+that the transform expects raise an error. The interpretation of plain numbers
+has not changed: these are in the world units of the WCS for
+``ax.get_transform("world")`` and in degrees for celestial frames such as
+``ax.get_transform("icrs")``.
 
 .. _whatsnew-8.1-votable-1.6:
 
@@ -209,7 +216,7 @@ Support for VOTable 1.6
 :ref:`astropy.io.votable <astropy-io-votable>` can now read and write VOTable
 1.6. The main change in 1.6 is that ``char`` columns hold UTF-8 text, so
 ``arraysize`` is a length in bytes, and the ``width`` attribute gives the
-maximum number of characters. ``unicodeChar`` is deprecated.
+maximum number of characters. ``unicodeChar`` is deprecated in VOTable 1.6.
 
 Tables are still written as VOTable 1.4 by default. To write 1.6, pass
 ``version``::
@@ -219,11 +226,164 @@ Tables are still written as VOTable 1.4 by default. To write 1.6, pass
 String columns are then written as UTF-8 ``char`` instead of ``unicodeChar``.
 
 Non-ASCII text in BINARY and BINARY2 ``char`` columns is now also read as UTF-8
-for earlier versions.
+in files that use earlier versions of the standard.
+
+.. _whatsnew-8.1-performance:
+
+Other performance improvements
+==============================
+
+In addition to the faster ``Time`` string formats and table joins described
+above, this release includes the following performance improvements:
+
+* Reading a VOTable with an embedded BINARY or BINARY2 stream now needs only
+  about 25 to 40% of the memory it did before. For example, reading a 2.5 GB
+  table previously needed about 17 GB at its peak, and now needs about 6.8 GB.
+  Reading VOTables is also about 15% faster in general.
+
+* The default gzip compression level used when writing FITS files has been
+  lowered from 9 to 6, matching the new default in Python 3.15. This applies
+  both to tiled image compression and to compressing whole files (e.g.,
+  ``hdul.writeto("image.fits.gz")``). Compression typically takes half as long
+  for tiled images and is 10 to 20 times faster for whole files, at the cost of
+  files that are a few percent larger. The level for tiled compression can be
+  set with the new ``gzip_level`` argument of
+  :class:`~astropy.io.fits.CompImageHDU`. Reading tiled images compressed with
+  ``GZIP_2`` is also faster, since each tile is now decompressed only once
+  rather than twice.
+
+* Accessing string columns of FITS binary tables, for example
+  ``hdul[1].data["NAME"]`` or ``Table(hdul[1].data)``, is typically 2 to 3
+  times faster.
+
+* :meth:`Table.sort() <astropy.table.Table.sort>` and
+  :meth:`Table.argsort() <astropy.table.Table.argsort>` with multiple keys
+  are a few times faster, and over 1000 times faster when one of the keys is a
+  mixin column such as :class:`~astropy.time.Time`.
+
+* Writing a table in the ECSV format is about 10 times faster for masked
+  numeric, boolean and string columns, and about 20% faster for unmasked
+  columns.
+
+* The conversion of strings to units, as in ``u.Unit("km/s")``, is now cached,
+  so repeatedly creating units from the same string is much faster.
+
+* :func:`~astropy.stats.sigma_clip` and :class:`~astropy.stats.SigmaClip` are
+  about twice as fast for the default ``axis=None``. The biweight functions,
+  such as :func:`~astropy.stats.biweight_location` and
+  :func:`~astropy.stats.biweight_scale`, are about 1.3 to 1.4 times faster,
+  and up to 8 times faster for ``numpy.ma.MaskedArray`` input.
+
+.. _whatsnew-8.1-dependencies:
+
+Dependencies
+============
+
+The minimum supported Python version is now **3.12**.
+
+The ``configobj`` package is no longer bundled in ``astropy.extern``, and
+``configobj>=5.0.9`` is now a required dependency instead. Importing from
+``astropy.extern.configobj`` is deprecated.
+
+The bundled C libraries have been updated to WCSLIB 8.10, CFITSIO 4.7.0, and
+expat 2.9.0, the latter including a number of security fixes.
 
 
 Contributors to the 8.1 release
 ===============================
 
 .. release-contributors-start
+
+The contributors to the code for this release are:
+
+.. hlist::
+  :columns: 4
+
+  -  Adam Ginsburg
+  -  Adrian Price-Whelan
+  -  Alasdair Wilson  *
+  -  Albert Y. Shih
+  -  Alexander Hu  *
+  -  Ana Clara Galvão
+  -  Andrej Zhilenkov  *
+  -  Bing Gao  *
+  -  Brigitta Sipőcz
+  -  CAOShurong  *
+  -  Caden Gobat
+  -  Chris Garling  *
+  -  Clément Robert
+  -  Curtis McCully
+  -  David Woods  *
+  -  Debajeet Mandal  *
+  -  Derek Homeier
+  -  Dhevenddra K G  *
+  -  Dmitry Rantovov  *
+  -  Eero Vaher
+  -  Eesh Saxena  *
+  -  Evan Chen
+  -  Florian Bourgey  *
+  -  Gilles Landais
+  -  Hans Moritz Günther
+  -  Harmen Stoppels  *
+  -  Henrique Carvalho  *
+  -  IMGillusion  *
+  -  Iason Krommydas  *
+  -  Ikbar Faiz
+  -  J. Berg
+  -  Jake Mitchell  *
+  -  James Davies
+  -  Juan Escudero Pedrosa  *
+  -  Julian Harbeck
+  -  Kacper Rutkowski
+  -  Kris Cooper  *
+  -  Larry Bradley
+  -  Leo Singer
+  -  M Bussonnier
+  -  Manon Marchand
+  -  Marcin Juszkiewicz  *
+  -  Marten van Kerkwijk
+  -  Maximilian Linhoff
+  -  Mayank Singh  *
+  -  Mengjia Shang  *
+  -  Mihai Cara
+  -  Mohit Arvind Khakharia  *
+  -  Nabil Freij
+  -  Nadia Dencheva
+  -  Nallela Siddartha  *
+  -  Nathan Goldbaum  *
+  -  Nathaniel Starkman
+  -  Om S Habib
+  -  Onkar_Raskar  *
+  -  P. L. Lim
+  -  Pierre Sassoulas
+  -  Reem Hamraz
+  -  Romain Thomas  *
+  -  Sam Bianco
+  -  Samarth D N  *
+  -  Sanjay Santhanam  *
+  -  Sedona Price
+  -  Shane Maloney
+  -  Shreya Vernekar  *
+  -  Shridhar Panigrahi
+  -  Shubham Shinde  *
+  -  Simon Aguilera  *
+  -  Simon Conseil
+  -  Stelios Voutsinas
+  -  Stuart Mumford
+  -  T. E. Pickering
+  -  Thomas Robitaille
+  -  Tom Aldcroft
+  -  Vanshaj Poonia  *
+  -  Vignesh Komma  *
+  -  Vladimir Babin  *
+  -  Wang Rui
+  -  William Jamieson
+  -  Xinghang Yu  *
+  -  adv0r  *
+  -  awss  *
+  -  dormando  *
+  -  gitpsii  *
+
+Where a * indicates that this release contains their first contribution to astropy.
+
 .. release-contributors-end
