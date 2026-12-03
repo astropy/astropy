@@ -14,8 +14,8 @@ from .verify import VerifyError, VerifyWarning, _ErrList, _Verify
 __all__ = ["Card", "Undefined"]
 
 
-FIX_FP_TABLE = str.maketrans("de", "DE")
-FIX_FP_TABLE2 = str.maketrans("dD", "eE")
+FIX_FP_TABLE = str.maketrans("de,", "DE.")
+FIX_FP_TABLE2 = str.maketrans("dD,", "eE.")
 
 
 CARD_LENGTH = 80
@@ -58,11 +58,17 @@ class Card(_Verify):
     _numr_FSC = r"[+-]?" + _digits_FSC
     _numr_NFSC = r"[+-]? *" + _digits_NFSC
 
+    # NFSC numbers may also have a comma as the decimal separator, as a FITS
+    # writer running in a de_DE locale might incorrectly write them. Not
+    # allowed inside complex values, where a comma separates the two parts.
+    _digits_comma_NFSC = r"([.,]\d+|\d+([.,]\d*)?) *([deDE] *[+-]? *\d+)?"
+    _numr_comma_NFSC = r"[+-]? *" + _digits_comma_NFSC
+
     # This regex helps delete leading zeros from numbers, otherwise
     # Python might evaluate them as octal values (this is not-greedy, however,
     # so it may not strip leading zeros from a float, which is fine)
     _number_FSC_RE = re.compile(rf"(?P<sign>[+-])?0*?(?P<digt>{_digits_FSC})")
-    _number_NFSC_RE = re.compile(rf"(?P<sign>[+-])? *0*?(?P<digt>{_digits_NFSC})")
+    _number_NFSC_RE = re.compile(rf"(?P<sign>[+-])? *0*?(?P<digt>{_digits_comma_NFSC})")
 
     # Used in cards using the CONTINUE convention which expect a string
     # followed by an optional comment
@@ -120,7 +126,7 @@ class Card(_Verify):
             r'(?P<value>'
                 rf'{_strg}|'
                 r'(?P<bool>[FT])|'
-                r'(?P<numr>' + _numr_NFSC + r')|'
+                r'(?P<numr>' + _numr_comma_NFSC + r')|'
                 r'(?P<cplx>\( *'
                     r'(?P<real>' + _numr_NFSC + r') *, *'
                     r'(?P<imag>' + _numr_NFSC + r') *\))'

@@ -1281,8 +1281,7 @@ def test_comma_decimal_scale_card_keeps_hdus(tmp_path, keyword):
     reads every HDU in the file.
 
     Regression test for https://github.com/astropy/astropy/issues/3829, where
-    a FITS writer running in a German locale used a comma as the decimal
-    separator.
+    BZERO in a file had a comma as the decimal separator.
     """
     filename = tmp_path / "test.fits"
     _write_card_text(filename, keyword, 0.5, "0,5")
@@ -1290,30 +1289,26 @@ def test_comma_decimal_scale_card_keeps_hdus(tmp_path, keyword):
         assert [hdu.name for hdu in hdul] == ["PRIMARY", "SCI"]
 
 
-@pytest.mark.parametrize("keyword", ["BZERO", "BSCALE"])
-def test_comma_decimal_scale_card_data_raises(tmp_path, keyword):
+def test_comma_decimal_bzero_data(tmp_path):
     """
-    Reading .data of an image HDU with ``keyword`` written as 0,5 raises
-    VerifyError naming the card.
-    """
-    filename = tmp_path / "test.fits"
-    _write_card_text(filename, keyword, 0.5, "0,5")
-    with fits.open(filename) as hdul:
-        with pytest.raises(fits.VerifyError, match=rf"Unparsable card \({keyword}\)"):
-            hdul[0].data
-
-
-@pytest.mark.parametrize("keyword", ["BZERO", "BSCALE"])
-def test_comma_decimal_scale_card_section_raises(tmp_path, keyword):
-    """
-    Reading .section of an image HDU with ``keyword`` written as 0,5 raises
-    VerifyError naming the card.
+    Reading .data of an image HDU holding [1, 2, 3] with BZERO written as 0,5
+    returns [1.5, 2.5, 3.5].
     """
     filename = tmp_path / "test.fits"
-    _write_card_text(filename, keyword, 0.5, "0,5")
+    _write_card_text(filename, "BZERO", 0.5, "0,5")
     with fits.open(filename) as hdul:
-        with pytest.raises(fits.VerifyError, match=rf"Unparsable card \({keyword}\)"):
-            hdul[0].section[:2]
+        assert_equal(hdul[0].data, [1.5, 2.5, 3.5])
+
+
+def test_comma_decimal_bscale_data(tmp_path):
+    """
+    Reading .data of an image HDU holding [1, 2, 3] with BSCALE written as 0,5
+    returns [0.5, 1.0, 1.5].
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, "BSCALE", 0.5, "0,5")
+    with fits.open(filename) as hdul:
+        assert_equal(hdul[0].data, [0.5, 1.0, 1.5])
 
 
 @pytest.mark.parametrize("keyword", ["BZERO", "BSCALE"])
@@ -1329,27 +1324,53 @@ def test_comma_decimal_scale_card_do_not_scale(tmp_path, keyword):
         assert hdul[0].data.dtype == ">i2"
 
 
-def test_nan_blank_card_keeps_hdus(tmp_path):
+@pytest.mark.parametrize("keyword", ["BZERO", "BSCALE", "BLANK"])
+def test_nan_scale_card_keeps_hdus(tmp_path, keyword):
     """
-    fits.open on a file whose primary HDU has an unquoted BLANK = nan card
-    reads every HDU in the file.
+    fits.open on a file whose primary HDU has an unquoted ``keyword = nan``
+    card reads every HDU in the file.
     """
     filename = tmp_path / "test.fits"
-    _write_card_text(filename, "BLANK", 999, "nan")
+    _write_card_text(filename, keyword, 999, "nan")
     with fits.open(filename) as hdul:
         assert [hdu.name for hdu in hdul] == ["PRIMARY", "SCI"]
 
 
-def test_nan_blank_card_data_raises(tmp_path):
+@pytest.mark.parametrize("keyword", ["BZERO", "BSCALE", "BLANK"])
+def test_nan_scale_card_data_raises(tmp_path, keyword):
     """
-    Reading .data of an image HDU with an unquoted BLANK = nan card raises
+    Reading .data of an image HDU with an unquoted ``keyword = nan`` card
+    raises VerifyError naming the card.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, keyword, 999, "nan")
+    with fits.open(filename) as hdul:
+        with pytest.raises(fits.VerifyError, match=rf"Unparsable card \({keyword}\)"):
+            hdul[0].data
+
+
+def test_nan_bzero_card_section_raises(tmp_path):
+    """
+    Reading .section of an image HDU with an unquoted BZERO = nan card raises
     VerifyError naming the card.
     """
     filename = tmp_path / "test.fits"
-    _write_card_text(filename, "BLANK", 999, "nan")
+    _write_card_text(filename, "BZERO", 999, "nan")
     with fits.open(filename) as hdul:
-        with pytest.raises(fits.VerifyError, match=r"Unparsable card \(BLANK\)"):
-            hdul[0].data
+        with pytest.raises(fits.VerifyError, match=r"Unparsable card \(BZERO\)"):
+            hdul[0].section[:2]
+
+
+def test_nan_bzero_card_do_not_scale(tmp_path):
+    """
+    fits.open with do_not_scale_image_data=True returns the stored int16 data
+    of an image HDU with an unquoted BZERO = nan card.
+    """
+    filename = tmp_path / "test.fits"
+    _write_card_text(filename, "BZERO", 999, "nan")
+    with fits.open(filename, do_not_scale_image_data=True) as hdul:
+        assert_equal(hdul[0].data, np.array([1, 2, 3], dtype=np.int16))
+        assert hdul[0].data.dtype == ">i2"
 
 
 def test_nan_blank_card_ignore_blank(tmp_path):
