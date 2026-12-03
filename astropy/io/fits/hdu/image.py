@@ -857,15 +857,12 @@ class _ImageBaseHDU(_ValidHDU):
             # No further conversion of the data is necessary
             return raw_data
 
-        try:
-            if self._file.strict_memmap:
-                raise ValueError(
-                    "Cannot load a memory-mapped image: "
-                    "BZERO/BSCALE/BLANK header keywords present. "
-                    "Set memmap=False."
-                )
-        except AttributeError:  # strict_memmap not set
-            pass
+        if getattr(self._file, "strict_memmap", False):
+            raise ValueError(
+                "Cannot load a memory-mapped image: "
+                "BZERO/BSCALE/BLANK header keywords present. "
+                "Set memmap=False."
+            )
 
         # In these cases, we end up with floating-point arrays and have to
         # apply bscale and bzero. We may have to handle BLANK and convert
@@ -912,16 +909,11 @@ class _ImageBaseHDU(_ValidHDU):
                     data = np.array(data, dtype=new_dtype)
 
         else:  # floating point cases
-            if self._file is not None and self._file.memmap:
+            memmapped = self._file is not None and self._file.memmap
+            if memmapped or not raw_data.flags.writeable:
                 data = raw_data.copy()
-            elif not raw_data.flags.writeable:
-                # create a writeable copy if needed
-                data = raw_data.copy()
-            # if not memmap, use the space already in memory
             else:
                 data = raw_data
-
-        del raw_data
 
         if not is_uint:
             if self._orig_bscale != 1:
