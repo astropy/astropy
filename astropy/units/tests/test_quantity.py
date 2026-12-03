@@ -1628,7 +1628,13 @@ def test_quantity_string_unit():
 
 
 def test_quantity_invalid_unit_string():
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        TypeError,
+        match=(
+            "^products involving a unit and a 'str' instance are disallowed since "
+            r"v9\.0\. Convert 'm' to a unit explicitly\.$"
+        ),
+    ):
         "foo" * u.m
 
 
