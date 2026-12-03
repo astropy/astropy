@@ -833,20 +833,25 @@ class _ImageBaseHDU(_ValidHDU):
 
         return self._scale_data(raw_data)
 
+    def _check_scale_keywords(self):
+        """Raise VerifyError if a BZERO, BSCALE or BLANK card could not be parsed."""
+        if not self._unparsable_scale_keywords:
+            return
+        keyword = self._unparsable_scale_keywords[0]
+        if keyword == "BLANK":
+            advice = "ignore_blank=True to read the data without BLANK"
+        else:
+            advice = "do_not_scale_image_data=True to read the unscaled data"
+        raise VerifyError(
+            f"Unparsable card ({keyword}), so the data cannot be scaled. "
+            f"Open the file with {advice}."
+        )
+
     def _scale_data(self, raw_data):
         if self._do_not_scale_image_data:
             return raw_data
 
-        if self._unparsable_scale_keywords:
-            keyword = self._unparsable_scale_keywords[0]
-            if keyword == "BLANK":
-                advice = "ignore_blank=True to read the data without BLANK"
-            else:
-                advice = "do_not_scale_image_data=True to read the unscaled data"
-            raise VerifyError(
-                f"Unparsable card ({keyword}), so the data cannot be scaled. "
-                f"Open the file with {advice}."
-            )
+        self._check_scale_keywords()
 
         if self._orig_bzero == 0 and self._orig_bscale == 1 and self._blank is None:
             # No further conversion of the data is necessary
