@@ -1,9 +1,11 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 """Regression tests for the units package."""
 
+import gc
 import itertools
 import operator
 import pickle
+import weakref
 from contextlib import nullcontext
 from fractions import Fraction
 
@@ -1347,3 +1349,33 @@ def test_parsing_as(format_):
 @pytest.mark.parametrize("alias", ["degC", "Celsius"])
 def test_celsius_aliases(alias):
     assert u.Unit(alias) is u.deg_C
+
+
+def test_decompose_irreducible_creates_no_reference_cycle():
+    """Regression test for #20903: CompositeUnit.decompose() should not cache self."""
+    gc.collect()
+    was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        for make_unit in (
+            lambda: u.s**-1,
+            lambda: 1e-12 / u.s,
+            lambda: u.CompositeUnit(2.0, [u.m, u.s], [1, -1]),
+        ):
+            unit = make_unit()
+            decomposed = unit.decompose()
+            assert decomposed == unit
+            decomposed_twice = decomposed.decompose()
+            assert decomposed_twice == unit
+
+            ref_unit = weakref.ref(unit)
+            ref_dec = weakref.ref(decomposed)
+            ref_twice = weakref.ref(decomposed_twice)
+            del unit, decomposed, decomposed_twice
+
+            assert ref_unit() is None
+            assert ref_dec() is None
+            assert ref_twice() is None
+    finally:
+        if was_enabled:
+            gc.enable()
