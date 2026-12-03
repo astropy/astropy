@@ -63,10 +63,10 @@ jobs:
         name: Install Python
         with:
           python-version: "3.14"
-      - run: pipx run scripts/check-lowest-resolved-tree.py
+      - run: pipx run scripts/check-lowest-resolved-tree.py --debug
 
       - if: failure()
-        run: pipx run scripts/check-lowest-resolved-tree.py --markdown --quiet --debug >> "$GITHUB_STEP_SUMMARY" || true
+        run: pipx run scripts/check-lowest-resolved-tree.py --markdown --quiet >> "$GITHUB_STEP_SUMMARY" || true
 
   tests:
     needs: [initial_checks]
