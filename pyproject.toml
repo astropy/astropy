@@ -802,6 +802,10 @@ checks = [
 exclude = [  # Don't report on objects that match any of these regex
     '\.__str__$',
     '\.__repr__$',
+    # Constant documents its parameters in the class docstring, but takes them
+    # in __new__ rather than __init__, and the numpydoc pre-commit hook only
+    # reads signatures from __init__, so it reports them as unknown.
+    '^constant\.Constant$',
     # tick_params mirrors the matplotlib API and documents the keyword
     # arguments it accepts individually rather than as **kwargs
     '\.tick_params$',
@@ -824,7 +828,6 @@ exclude_files = [ # don't process filepaths that match these regex
     '^astropy/__init__.py',
     '^astropy/config/.*',
     '^astropy/conftest.py',
-    '^astropy/constants/.*',
     '^astropy/convolution/.*',
     '^astropy/coordinates/.*',
     '^astropy/extern/.*',
