@@ -1,0 +1,1 @@
+Operation between a unit and a deprecated type now throws a TypeError instead of a deprecation warning.
