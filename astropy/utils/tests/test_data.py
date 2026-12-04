@@ -2312,6 +2312,52 @@ def test_ftp_tls_auto(temp_cache):
     download_file(url)
 
 
+def test_ftp_tls_auto_retries_with_prefixed_ftp_error(monkeypatch):
+    calls = []
+
+    def fake_try_url_open(
+        source_url,
+        timeout=None,
+        http_headers=None,
+        ftp_tls=False,
+        ssl_context=None,
+        allow_insecure=False,
+    ):
+        calls.append(ftp_tls)
+        if not ftp_tls:
+            raise urllib.error.URLError(
+                "ftp error: 530 Anonymous sessions must use encryption"
+            )
+        raise RuntimeError("TLS retry reached")
+
+    monkeypatch.setattr(astropy.utils.data, "_try_url_open", fake_try_url_open)
+
+    with pytest.raises(RuntimeError, match="TLS retry reached"):
+        astropy.utils.data._download_file_from_source("ftp://example.com/test")
+
+    assert calls == [False, True]
+
+def test_ftp_tls_auto_does_not_retry_unrelated_error(monkeypatch):
+    calls = []
+
+    def fake_try_url_open(
+        source_url,
+        timeout=None,
+        http_headers=None,
+        ftp_tls=False,
+        ssl_context=None,
+        allow_insecure=False,
+    ):
+        calls.append(ftp_tls)
+        raise urllib.error.URLError("temporary DNS failure")
+
+    monkeypatch.setattr(astropy.utils.data, "_try_url_open", fake_try_url_open)
+
+    with pytest.raises(urllib.error.URLError, match="temporary DNS failure"):
+        astropy.utils.data._download_file_from_source("ftp://example.com/test")
+
+    assert calls == [False]
+
 @pytest.mark.filterwarnings("ignore:unclosed:ResourceWarning")
 @pytest.mark.parametrize("base", ["http://example.com", "https://example.com"])
 def test_url_trailing_slash(temp_cache, valid_urls, base):

@@ -1582,7 +1582,11 @@ def _download_file_from_source(  # ruff: ignore[PLR0917]
             )
         except urllib.error.URLError as e:
             # e.reason might not be a string, e.g. socket.gaierror
-            if str(e.reason).startswith(("error_perm", "5")):
+            if (
+                str(e.reason)
+                .removeprefix("ftp error: ")
+                .startswith(("error_perm", "5"))
+            ):
                 ftp_tls = True
             else:
                 raise
