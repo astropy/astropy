@@ -456,6 +456,36 @@ def test_vararray_masked_element_written_as_null():
     assert b"<TD>1 -1 3</TD>" in buffer.getvalue()
 
 
+def test_vararray_masked_int_element_without_null_warns():
+    """
+    to_xml() in TABLEDATA of an int arraysize="*" cell with no null value and
+    its middle element masked writes NaN for that element and warns W31.
+    """
+    votable = _parse_one_cell('<FIELD name="c" datatype="int" arraysize="*"/>', "1 2 3")
+    votable.get_first_table().array["c"][0][1] = np.ma.masked
+    buffer = io.BytesIO()
+
+    with pytest.warns(exceptions.W31):
+        votable.to_xml(buffer, tabledata_format="tabledata")
+
+    assert b"<TD>1 NaN 3</TD>" in buffer.getvalue()
+
+
+def test_vararray_masked_bit_element_warns():
+    """
+    to_xml() in TABLEDATA of a bit arraysize="*" cell with its middle element
+    masked writes the value of that element and warns W39.
+    """
+    votable = _parse_one_cell('<FIELD name="c" datatype="bit" arraysize="*"/>', "0 1 0")
+    votable.get_first_table().array["c"][0][1] = np.ma.masked
+    buffer = io.BytesIO()
+
+    with pytest.warns(exceptions.W39):
+        votable.to_xml(buffer, tabledata_format="tabledata")
+
+    assert b"<TD>0 1 0</TD>" in buffer.getvalue()
+
+
 def test_gemini_v1_2():
     """
     see Pull Request 4782 or Issue 4781 for details.
