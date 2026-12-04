@@ -81,7 +81,8 @@ astropy
 │   │   │   ├── fsspec[http, s3] v2023.4.0 (extra: docs)
 │   │   │   │   ├── aiohttp v3.8.3 (extra: http)
 │   │   │   │   │   ├── aiosignal v1.1.2
-│   │   │   │   │   │   └── frozenlist v1.3.3
+│   │   │   │   │   │   ├── frozenlist v1.3.3
+│   │   │   │   │   │   └── frozenlist v1.4.1
 │   │   │   │   │   ├── async-timeout v4.0.0
 │   │   │   │   │   │   └── typing-extensions v4.10.0
 │   │   │   │   │   ├── attrs v20.1.0
@@ -91,6 +92,14 @@ astropy
 │   │   │   │   │   └── yarl v1.8.2
 │   │   │   │   │       ├── idna v2.5
 │   │   │   │   │       └── multidict v6.0.3
+│   │   │   │   ├── aiohttp v3.9.0 (extra: http)
+│   │   │   │   │   ├── aiosignal v1.1.2 (*)
+│   │   │   │   │   ├── attrs v20.1.0
+│   │   │   │   │   ├── frozenlist v1.4.1
+│   │   │   │   │   ├── multidict v6.0.5
+│   │   │   │   │   └── yarl v1.9.3
+│   │   │   │   │       ├── idna v2.5
+│   │   │   │   │       └── multidict v6.0.5
 │   │   │   │   ├── requests v2.30.0 (extra: http)
 │   │   │   │   │   ├── certifi v2022.6.15.1
 │   │   │   │   │   ├── charset-normalizer v2.0.0
@@ -99,26 +108,34 @@ astropy
 │   │   │   │   └── s3fs v2023.4.0 (extra: s3)
 │   │   │   │       ├── aiobotocore v2.5.0
 │   │   │   │       │   ├── aiohttp v3.8.3 (*)
+│   │   │   │       │   ├── aiohttp v3.9.0 (*)
 │   │   │   │       │   ├── aioitertools v0.5.1
 │   │   │   │       │   ├── botocore v1.29.76
 │   │   │   │       │   │   ├── jmespath v0.7.1
 │   │   │   │       │   │   ├── python-dateutil v2.8.2 (*)
 │   │   │   │       │   │   └── urllib3 v1.25.4
-│   │   │   │       │   └── wrapt v1.14.1
+│   │   │   │       │   ├── wrapt v1.14.1
+│   │   │   │       │   └── wrapt v1.14.2
 │   │   │   │       ├── aiohttp v3.8.3 (*)
+│   │   │   │       ├── aiohttp v3.9.0 (*)
 │   │   │   │       └── fsspec v2023.4.0
 │   │   │   ├── jinja2 v3.1.3 (extra: docs)
-│   │   │   │   └── markupsafe v2.1.2
+│   │   │   │   ├── markupsafe v2.1.2
+│   │   │   │   └── markupsafe v2.1.3
 │   │   │   ├── matplotlib v3.8.4 (extra: docs)
 │   │   │   │   ├── contourpy v1.0.5
+│   │   │   │   │   └── numpy v2.0.0
+│   │   │   │   ├── contourpy v1.2.1
 │   │   │   │   │   └── numpy v2.0.0
 │   │   │   │   ├── cycler v0.10.0
 │   │   │   │   │   └── six v1.9.0
 │   │   │   │   ├── fonttools v4.22.0
 │   │   │   │   ├── kiwisolver v1.4.4
+│   │   │   │   ├── kiwisolver v1.4.5
 │   │   │   │   ├── numpy v2.0.0
 │   │   │   │   ├── packaging v25.0
 │   │   │   │   ├── pillow v9.2.0
+│   │   │   │   ├── pillow v10.0.0
 │   │   │   │   ├── pyparsing v2.4.0
 │   │   │   │   └── python-dateutil v2.8.2 (*)
 │   │   │   ├── narwhals v1.42.0 (extra: docs)
@@ -170,6 +187,7 @@ astropy
 │   │   │   │   │   └── sphinx v8.2.0 (*)
 │   │   │   │   ├── packaging v25.0
 │   │   │   │   ├── pillow v9.2.0
+│   │   │   │   ├── pillow v10.0.0
 │   │   │   │   ├── pytest-doctestplus v1.4.0
 │   │   │   │   │   ├── packaging v25.0
 │   │   │   │   │   └── pytest v8.0.1 (*)
@@ -179,6 +197,7 @@ astropy
 │   │   │   │   │   ├── joblib v0.8.0
 │   │   │   │   │   ├── matplotlib v3.8.4 (*)
 │   │   │   │   │   ├── pillow v9.2.0
+│   │   │   │   │   ├── pillow v10.0.0
 │   │   │   │   │   └── sphinx v8.2.0 (*)
 │   │   │   │   ├── sphinxcontrib-jquery v1.0.0
 │   │   │   │   │   └── setuptools v18.5
@@ -203,6 +222,8 @@ astropy
 │   │   │   ├── narwhals v1.42.0 (extra: recommended)
 │   │   │   ├── scipy v1.13.0 (extra: recommended) (*)
 │   │   │   ├── coverage v7.2.0 (extra: test)
+│   │   │   ├── coverage v7.2.7 (extra: test)
+│   │   │   ├── coverage v7.3.0 (extra: test)
 │   │   │   ├── hypothesis v6.84.0 (extra: test)
 │   │   │   │   ├── attrs v20.1.0
 │   │   │   │   └── sortedcontainers v2.1.0
@@ -211,6 +232,8 @@ astropy
 │   │   │   │   └── pytest v8.0.1 (*)
 │   │   │   ├── pytest-cov v2.3.1 (extra: test)
 │   │   │   │   ├── coverage v7.2.0
+│   │   │   │   ├── coverage v7.2.7
+│   │   │   │   ├── coverage v7.3.0
 │   │   │   │   └── pytest v8.0.1 (*)
 │   │   │   ├── pytest-doctestplus v1.4.0 (extra: test) (*)
 │   │   │   ├── pytest-filter-subpackage v0.2.0 (extra: test)
@@ -263,6 +286,8 @@ astropy
 │   │   │   │   ├── narwhals v1.42.0 (extra: recommended)
 │   │   │   │   ├── scipy v1.13.0 (extra: recommended) (*)
 │   │   │   │   ├── coverage v7.2.0 (extra: test)
+│   │   │   │   ├── coverage v7.2.7 (extra: test)
+│   │   │   │   ├── coverage v7.3.0 (extra: test)
 │   │   │   │   ├── hypothesis v6.84.0 (extra: test) (*)
 │   │   │   │   ├── pytest v8.0.1 (extra: test) (*)
 │   │   │   │   ├── pytest-astropy-header v0.2.2 (extra: test) (*)
@@ -286,6 +311,8 @@ astropy
 │   │   │   │   │   └── numpy v2.0.0
 │   │   │   │   ├── certifi v2022.6.15.1 (extra: test-all)
 │   │   │   │   ├── coverage v7.2.0 (extra: test-all)
+│   │   │   │   ├── coverage v7.2.7 (extra: test-all)
+│   │   │   │   ├── coverage v7.3.0 (extra: test-all)
 │   │   │   │   ├── dask[dataframe] v2024.8.0 (extra: test-all) (*)
 │   │   │   │   ├── fsspec[http, s3] v2023.4.0 (extra: test-all) (*)
 │   │   │   │   ├── h5py v3.11.0 (extra: test-all)
@@ -338,6 +365,9 @@ astropy
 │   │   │   │   │   │   │   │   │   │   │   └── pycparser v2.2
 │   │   │   │   │   │   │   │   │   │   │       └── ply v3.4
 │   │   │   │   │   │   │   │   │   │   └── py v1.11.0
+│   │   │   │   │   │   │   │   │   ├── pyzmq v25.1.1
+│   │   │   │   │   │   │   │   │   │   └── cffi v1.16.0
+│   │   │   │   │   │   │   │   │   │       └── pycparser v2.2 (*)
 │   │   │   │   │   │   │   │   │   ├── tornado v6.2
 │   │   │   │   │   │   │   │   │   └── traitlets v5.13.0
 │   │   │   │   │   │   │   │   ├── matplotlib-inline v0.1.5 (*)
@@ -345,6 +375,7 @@ astropy
 │   │   │   │   │   │   │   │   ├── packaging v25.0
 │   │   │   │   │   │   │   │   ├── psutil v5.9.4
 │   │   │   │   │   │   │   │   ├── pyzmq v23.2.1 (*)
+│   │   │   │   │   │   │   │   ├── pyzmq v25.1.1 (*)
 │   │   │   │   │   │   │   │   ├── tornado v6.2
 │   │   │   │   │   │   │   │   └── traitlets v5.13.0
 │   │   │   │   │   │   │   ├── ipython v8.0.0 (*)
@@ -414,11 +445,13 @@ astropy
 │   │   │   │   ├── s3fs v2023.4.0 (extra: test-all) (*)
 │   │   │   │   ├── scipy v1.13.0 (extra: test-all) (*)
 │   │   │   │   ├── sgp4 v2.22 (extra: test-all)
+│   │   │   │   ├── sgp4 v2.23 (extra: test-all)
 │   │   │   │   ├── skyfield v1.42 (extra: test-all)
 │   │   │   │   │   ├── certifi v2022.6.15.1
 │   │   │   │   │   ├── jplephem v2.17 (*)
 │   │   │   │   │   ├── numpy v2.0.0
-│   │   │   │   │   └── sgp4 v2.22
+│   │   │   │   │   ├── sgp4 v2.22
+│   │   │   │   │   └── sgp4 v2.23
 │   │   │   │   ├── sortedcontainers v2.1.0 (extra: test-all)
 │   │   │   │   ├── threadpoolctl v3.0.0 (extra: test-all)
 │   │   │   │   ├── uncompresspy v0.4.0 (extra: test-all)
@@ -517,6 +550,8 @@ astropy
 ├── narwhals v1.42.0 (extra: recommended)
 ├── scipy v1.13.0 (extra: recommended) (*)
 ├── coverage v7.2.0 (extra: test)
+├── coverage v7.2.7 (extra: test)
+├── coverage v7.3.0 (extra: test)
 ├── hypothesis v6.84.0 (extra: test) (*)
 ├── pytest v8.0.1 (extra: test) (*)
 ├── pytest-astropy-header v0.2.2 (extra: test) (*)
@@ -535,6 +570,8 @@ astropy
 ├── bottleneck v1.4.0 (extra: test-all) (*)
 ├── certifi v2022.6.15.1 (extra: test-all)
 ├── coverage v7.2.0 (extra: test-all)
+├── coverage v7.2.7 (extra: test-all)
+├── coverage v7.3.0 (extra: test-all)
 ├── dask[dataframe] v2024.8.0 (extra: test-all) (*)
 ├── fsspec[http, s3] v2023.4.0 (extra: test-all) (*)
 ├── h5py v3.11.0 (extra: test-all) (*)
@@ -566,6 +603,7 @@ astropy
 ├── s3fs v2023.4.0 (extra: test-all) (*)
 ├── scipy v1.13.0 (extra: test-all) (*)
 ├── sgp4 v2.22 (extra: test-all)
+├── sgp4 v2.23 (extra: test-all)
 ├── skyfield v1.42 (extra: test-all) (*)
 ├── sortedcontainers v2.1.0 (extra: test-all)
 ├── threadpoolctl v3.0.0 (extra: test-all)
