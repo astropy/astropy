@@ -224,6 +224,19 @@ This even allows to use file objects from other compression libraries like an
 opened for reading by using a file object again.
 
 
+For example, to write a FITS image using gzip compression level 1::
+
+    >>> import gzip
+    >>> import numpy as np
+    >>> data = np.arange(12).reshape(3, 4)
+    >>> with gzip.GzipFile(
+    ...     'example.fits.gz', mode='wb', compresslevel=1
+    ... ) as fileobj:
+    ...     fits.writeto(fileobj, data)
+
+The resulting ``example.fits.gz`` can be read back with :func:`open`.
+
+
 Working with non-standard files
 """""""""""""""""""""""""""""""
 When `astropy.io.fits` reads a FITS file which does not conform to the FITS
