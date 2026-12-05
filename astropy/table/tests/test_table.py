@@ -1622,6 +1622,22 @@ def test_sort_masked_object_key(make_col, mask, expected):
     assert_array_equal(t.argsort(["a", "b"]), expected)
 
 
+@pytest.mark.parametrize(
+    "data, mask",
+    [
+        (np.array([[1, 2], [0, 1], [3, 0]]), [[0, 0], [1, 0], [0, 0]]),
+        (np.zeros(3, dtype=[("x", "i8"), ("y", "f8", (2,))]), False),
+    ],
+    ids=["2-d", "structured with 2-d field"],
+)
+def test_sort_masked_multidim_key_not_sortable(data, mask):
+    """A multidimensional Masked key would give a 2-d index array (see #21039)."""
+    t = Table({"a": Masked(data, mask=mask), "b": [1, 2, 3]})
+    for keys in ("a", ["a", "b"], ["b", "a"]):
+        with pytest.raises(TypeError, match="column 'a' is not sortable"):
+            t.argsort(keys)
+
+
 def test_sort_masked_key_with_quantity_key():
     """A plain Quantity key must not take the lexsort call away from Masked."""
     t = QTable(
