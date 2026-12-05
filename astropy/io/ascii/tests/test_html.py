@@ -631,7 +631,22 @@ def test_multicolumn_read_colspan_0_or_1():
     )
     assert np.all(table == expected)
 
+@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
+def test_multicolumn_read_colspan_above_limit(tmp_path):
+    cells = "".join(f"<td>{i}</td>" for i in range(1002))
+    path = tmp_path / "table.html"
+    path.write_text(
+        f'<table><tr><th colspan="1001">A</th><th>B</th></tr>'
+        f"<tr>{cells}</tr></table>",
+        encoding="utf-8",
+    )
 
+    table = Table.read(path, format="ascii.html")
+
+    assert len(table.colnames) == 3
+    np.testing.assert_array_equal(table["A"][0], np.arange(1000))
+    assert table["B"][0] == 1000
+    assert table.columns[-1][0] == 1001
 @pytest.mark.skipif(not HAS_BLEACH, reason="requires bleach")
 def test_raw_html_write():
     """

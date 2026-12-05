@@ -200,11 +200,14 @@ class HTMLHeader(core.BaseHeader):
         """
         self.cols = []
         new_names = []
+        excess_span = 0
 
         for name in self.names:
             if isinstance(name, tuple):
                 col = core.Column(name=name[0])
-                col.colspan = max(int(name[1]), 1)
+                requested_span = max(int(name[1]), 1)
+                col.colspan = min(requested_span, 1000)
+                excess_span += requested_span - col.colspan
                 self.cols.append(col)
                 new_names.append(name[0])
                 for i in range(1, col.colspan):
@@ -214,7 +217,20 @@ class HTMLHeader(core.BaseHeader):
             else:
                 self.cols.append(core.Column(name=name))
                 new_names.append(name)
-
+        # Preserve trailing cells left without a header when a colspan is capped.
+        if excess_span:
+            row_width = len(next(self.data.get_str_vals(), ()))
+            header_width = len(self.cols)
+            extra_cols = min(row_width - header_width, excess_span)
+            name_index = header_width + 1
+            for _ in range(extra_cols):
+                name = self.auto_format.format(name_index)
+                while name in new_names:
+                    name_index += 1
+                    name = self.auto_format.format(name_index)
+                self.cols.append(core.Column(name))
+                new_names.append(name)
+                name_index += 1
         self.names = new_names
 
 
