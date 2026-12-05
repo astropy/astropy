@@ -3787,7 +3787,18 @@ class Table:
             # np.lexsort treats its last argument as the primary sort key,
             # while the sortable arrays are ordered from most to least
             # significant, so reverse the order before calling lexsort.
-            idx = np.lexsort(sortable_arrays[::-1])
+            #
+            # Masked keys must reach the Masked implementation of lexsort,
+            # which sorts masked values last.  NumPy only dispatches lexsort
+            # for a tuple of keys, and the first key whose type overrides
+            # __array_function__ wins, so plain ndarray subclasses such as
+            # Column or Quantity would take the call and ignore the masks.
+            # Hence convert every non-Masked key to a plain ndarray.
+            keys = tuple(
+                arr if isinstance(arr, Masked) else np.asarray(arr)
+                for arr in reversed(sortable_arrays)
+            )
+            idx = np.lexsort(keys)
 
         return idx[::-1] if reverse else idx
 

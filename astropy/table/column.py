@@ -1601,6 +1601,28 @@ class MaskedColumnInfo(ColumnInfo):
                 None: "null_value",
             }
 
+    def get_sortable_arrays(self) -> list[npt.NDArray]:
+        """
+        Return a list of arrays which can be lexically sorted to represent
+        the order of the parent column.
+
+        Fields with masked values are returned as `~astropy.utils.masked.Masked`
+        arrays, so that sorting puts the masked values last, and other fields
+        as plain arrays.
+
+        Returns
+        -------
+        arrays : list of ndarray
+        """
+        # np.lexsort has no np.ma override and would sort on the data hidden
+        # under the mask, so convert to Masked, whose lexsort handles masks.
+        return [
+            Masked(ma.getdata(arr, subok=False), mask=mask)
+            if (mask := ma.getmaskarray(arr)).any()
+            else ma.getdata(arr, subok=False)
+            for arr in super().get_sortable_arrays()
+        ]
+
     def _represent_as_dict(self) -> dict[str, Any]:
         out = super()._represent_as_dict()
         # If we are a structured masked column, then our parent class,
