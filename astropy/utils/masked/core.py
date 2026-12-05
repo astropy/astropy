@@ -454,6 +454,23 @@ class MaskedNDArrayInfo(MaskedInfoBase, ParentDtypeInfo):
     # of default encoding as <name>.data and <name>.mask).
     _represent_as_dict_primary_data = "data"
 
+    def get_sortable_arrays(self):
+        """
+        Return a list of arrays which can be lexically sorted to represent
+        the order of the parent column.
+
+        This is the masked array itself, or its fields in order for a
+        structured dtype.  Sorting puts masked values last.
+
+        Returns
+        -------
+        arrays : list of ndarray
+        """
+        parent = self._parent
+        if parent.dtype.names:
+            return [parent[name] for name in parent.dtype.names]
+        return [parent]
+
     def _represent_as_dict(self):
         out = super()._represent_as_dict()
 

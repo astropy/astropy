@@ -1,0 +1,4 @@
+Fixed ``Table.sort()`` and ``Table.argsort()`` on masked key columns in two cases
+where masked values were not sorted last. With several key columns including a
+masked ``Time`` column, the result was not correctly sorted at all. On a
+``MaskedColumn`` of strings or bytes, masked values were sorted first.

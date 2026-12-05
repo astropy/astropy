@@ -1515,6 +1515,88 @@ def test_sort_kind_single_key(kind):
     assert np.all(i == np.argsort(a_struct, **kwargs))
 
 
+# Key column a = [1, --, 2, --].  The values hidden under the mask are smaller than
+# the unmasked ones, so sorting that ignores the mask puts the masked rows first.
+SORT_MASKED_DATA = np.array([1, -99, 2, -100])
+SORT_MASKED_MASK = np.array([False, True, False, True])
+
+
+def _sort_masked_time(data, mask):
+    # Mask after creation: Time(Masked(...)) would replace the hidden values with
+    # J2000, which sorts after the unmasked values and would hide the bug.
+    t = Time(data + 50000.0, format="mjd")
+    t[mask] = np.ma.masked
+    return t
+
+
+SORT_MASKED_COLS = {
+    "MaskedColumn": lambda d, m: MaskedColumn(d, mask=m),
+    "Masked int": lambda d, m: Masked(d, mask=m),
+    "Masked float": lambda d, m: Masked(d.astype(float), mask=m),
+    "Masked Quantity": lambda d, m: Masked(d * u.m, mask=m),
+    "masked Time": _sort_masked_time,
+}
+
+
+@pytest.mark.parametrize("make_col", SORT_MASKED_COLS.values(), ids=SORT_MASKED_COLS)
+class TestSortMaskedKeys:
+    """Sorting on masked key columns puts masked values last, and lower priority
+    keys break ties among them, or else they keep their original order (as np.ma
+    and pandas do).  Regression tests for
+    #21028.
+
+    Uses QTable so the masked Quantity stays a MaskedQuantity; in a Table it would
+    become a MaskedColumn, which is already covered.
+    """
+
+    def make_table(self, make_col):
+        return QTable(
+            {
+                "a": make_col(SORT_MASKED_DATA, SORT_MASKED_MASK),
+                "b": [4, 3, 2, 1],
+                "c": [1, 1, 1, 1],
+            }
+        )
+
+    @pytest.mark.parametrize("kind", [None, "stable", "quicksort", "heapsort"])
+    def test_single_key(self, make_col, kind):
+        t = self.make_table(make_col)
+        # Masked rows tie, so keep their original order.
+        assert_array_equal(t.argsort("a", kind=kind), [0, 2, 1, 3])
+
+    def test_primary_key(self, make_col):
+        t = self.make_table(make_col)
+        assert_array_equal(t.argsort(["a", "b"]), [0, 2, 3, 1])
+
+    def test_secondary_key(self, make_col):
+        t = self.make_table(make_col)
+        assert_array_equal(t.argsort(["b", "a"]), [3, 2, 1, 0])
+        assert_array_equal(t.argsort(["c", "a"]), [0, 2, 1, 3])
+
+    def test_reverse(self, make_col):
+        t = self.make_table(make_col)
+        assert_array_equal(t.argsort(["a", "b"], reverse=True), [1, 3, 2, 0])
+
+
+@pytest.mark.parametrize("make_col", [MaskedColumn, Masked])
+def test_sort_masked_structured_key(make_col):
+    data = np.array([(2, 1.0), (1, 5.0), (1, 2.0), (0, 0.0)], dtype="i8,f8")
+    mask = np.array([(0, 0), (0, 0), (0, 0), (1, 0)], dtype="?,?")
+    t = Table({"s": make_col(data, mask=mask)})
+    assert_array_equal(t.argsort("s"), [2, 1, 0, 3])
+
+
+def test_sort_masked_key_with_quantity_key():
+    """A plain Quantity key must not take the lexsort call away from Masked."""
+    t = QTable(
+        {
+            "a": Masked(SORT_MASKED_DATA, mask=SORT_MASKED_MASK),
+            "q": [4, 3, 2, 1] * u.m,
+        }
+    )
+    assert_array_equal(t.argsort(["a", "q"]), [0, 2, 3, 1])
+
+
 @pytest.mark.usefixtures("table_types")
 class TestIterator:
     def test_iterator(self, table_types):
