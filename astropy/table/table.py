@@ -3786,14 +3786,19 @@ class Table:
         # becomes two keys: its mask, so that masked values sort last, then its
         # data with the masked values replaced by a constant, so that ties
         # among masked values are broken by the next key, or else keep their
-        # original order (as with np.ma and pandas).
+        # original order (as with np.ma and pandas).  The constant is one of
+        # the unmasked values, so that the values hidden under the mask, which
+        # may not be comparable with the others, take no part in the sort.
         sort_keys = []
         for arr in sortable_arrays:
             if isinstance(arr, Masked):
                 if (mask := arr.mask).any():
-                    data = np.array(arr.unmasked)  # copy, to fill masked values
-                    data[mask] = data.flat[0]
-                    sort_keys.extend([mask, data])
+                    sort_keys.append(mask)
+                    # If every value is masked the data cannot affect the order.
+                    if not mask.all():
+                        data = np.array(arr.unmasked)  # copy, to fill masked values
+                        data[mask] = data[~mask][0]
+                        sort_keys.append(data)
                     continue
                 arr = arr.unmasked
             sort_keys.append(np.asarray(arr))

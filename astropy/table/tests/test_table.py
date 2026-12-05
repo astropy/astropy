@@ -1586,6 +1586,42 @@ def test_sort_masked_structured_key(make_col):
     assert_array_equal(t.argsort("s"), [2, 1, 0, 3])
 
 
+@pytest.mark.parametrize("make_col", [MaskedColumn, Masked])
+@pytest.mark.parametrize("masked", [False, True])
+def test_sort_masked_nested_structured_key(make_col, masked):
+    """Nested structured fields have a structured mask, which has no ``any()``."""
+    dtype = np.dtype([("x", "i8"), ("y", [("p", "f8"), ("q", "i4")])])
+    data = np.array(
+        [(1, (2.0, 1)), (1, (1.0, 5)), (1, (1.0, 2)), (0, (0.0, 0))], dtype=dtype
+    )
+    mask = np.zeros(4, dtype=[("x", "?"), ("y", [("p", "?"), ("q", "?")])])
+    expected = [3, 2, 1, 0]
+    if masked:
+        mask["y"]["p"][2] = True
+        expected = [3, 1, 0, 2]
+    t = Table({"s": make_col(data, mask=mask)})
+    assert_array_equal(t.argsort("s"), expected)
+
+
+@pytest.mark.parametrize("make_col", [MaskedColumn, Masked])
+@pytest.mark.parametrize(
+    "mask, expected",
+    [
+        ([True, False, True, False], [3, 1, 0, 2]),
+        ([False, True, False, True], [0, 2, 1, 3]),
+        ([True, True, True, True], [0, 1, 2, 3]),
+    ],
+)
+def test_sort_masked_object_key(make_col, mask, expected):
+    """Values hidden under the mask need not be comparable with the others."""
+    data = np.array([None, "b", None, "a"], dtype=object)
+    mask = np.array(mask)
+    data[~mask & (data == None)] = "c"
+    t = Table({"a": make_col(data, mask=mask), "b": [1, 2, 3, 4]})
+    assert_array_equal(t.argsort("a"), expected)
+    assert_array_equal(t.argsort(["a", "b"]), expected)
+
+
 def test_sort_masked_key_with_quantity_key():
     """A plain Quantity key must not take the lexsort call away from Masked."""
     t = QTable(

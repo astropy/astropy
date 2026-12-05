@@ -23,7 +23,7 @@ import importlib
 import numpy as np
 
 from astropy.utils.compat import NUMPY_LT_2_5
-from astropy.utils.data_info import ParentDtypeInfo
+from astropy.utils.data_info import ParentDtypeInfo, _leaf_fields
 from astropy.utils.shapes import NDArrayShapeMethods, ShapedLikeNDArray
 
 from .function_helpers import (
@@ -459,17 +459,14 @@ class MaskedNDArrayInfo(MaskedInfoBase, ParentDtypeInfo):
         Return a list of arrays which can be lexically sorted to represent
         the order of the parent column.
 
-        This is the masked array itself, or its fields in order for a
-        structured dtype.  Sorting puts masked values last.
+        This is the masked array itself, or its leaf fields in order for a
+        (possibly nested) structured dtype.  Sorting puts masked values last.
 
         Returns
         -------
         arrays : list of ndarray
         """
-        parent = self._parent
-        if parent.dtype.names:
-            return [parent[name] for name in parent.dtype.names]
-        return [parent]
+        return list(_leaf_fields(self._parent))
 
     def _represent_as_dict(self):
         out = super()._represent_as_dict()

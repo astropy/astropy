@@ -16,7 +16,7 @@ from astropy.units import Quantity, StructuredUnit, Unit, UnitBase
 from astropy.units.typing import UnitLike
 from astropy.utils.compat import NUMPY_LT_2_5, NUMPY_LT_2_6
 from astropy.utils.console import color_print
-from astropy.utils.data_info import BaseColumnInfo, dtype_info_name
+from astropy.utils.data_info import BaseColumnInfo, _leaf_fields, dtype_info_name
 from astropy.utils.exceptions import AstropyDeprecationWarning
 from astropy.utils.masked import Masked
 from astropy.utils.metadata import MetaData
@@ -1616,11 +1616,13 @@ class MaskedColumnInfo(ColumnInfo):
         """
         # An np.ma array in np.lexsort would be sorted on the data hidden under
         # the mask, so convert to Masked, which Table.argsort sorts masked last.
+        # Nested structured fields are flattened to their leaf fields, each of
+        # which has a plain boolean mask.
         return [
             Masked(ma.getdata(arr, subok=False), mask=mask)
             if (mask := ma.getmaskarray(arr)).any()
             else ma.getdata(arr, subok=False)
-            for arr in super().get_sortable_arrays()
+            for arr in _leaf_fields(self._parent)
         ]
 
     def _represent_as_dict(self) -> dict[str, Any]:
