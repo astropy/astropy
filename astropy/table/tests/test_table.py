@@ -1541,7 +1541,8 @@ SORT_MASKED_COLS = {
 @pytest.mark.parametrize("make_col", SORT_MASKED_COLS.values(), ids=SORT_MASKED_COLS)
 class TestSortMaskedKeys:
     """Sorting on masked key columns puts masked values last, and lower priority
-    keys break ties among them (as np.ma and pandas do).  Regression tests for
+    keys break ties among them, or else they keep their original order (as np.ma
+    and pandas do).  Regression tests for
     #21028.
 
     Uses QTable so the masked Quantity stays a MaskedQuantity; in a Table it would
@@ -1560,9 +1561,8 @@ class TestSortMaskedKeys:
     @pytest.mark.parametrize("kind", [None, "stable", "quicksort", "heapsort"])
     def test_single_key(self, make_col, kind):
         t = self.make_table(make_col)
-        idx = t.argsort("a", kind=kind)
-        assert_array_equal(idx[:2], [0, 2])
-        assert set(idx[2:]) == {1, 3}
+        # Masked rows tie, so keep their original order.
+        assert_array_equal(t.argsort("a", kind=kind), [0, 2, 1, 3])
 
     def test_primary_key(self, make_col):
         t = self.make_table(make_col)
@@ -1571,9 +1571,7 @@ class TestSortMaskedKeys:
     def test_secondary_key(self, make_col):
         t = self.make_table(make_col)
         assert_array_equal(t.argsort(["b", "a"]), [3, 2, 1, 0])
-        idx = t.argsort(["c", "a"])
-        assert_array_equal(idx[:2], [0, 2])
-        assert set(idx[2:]) == {1, 3}
+        assert_array_equal(t.argsort(["c", "a"]), [0, 2, 1, 3])
 
     def test_reverse(self, make_col):
         t = self.make_table(make_col)

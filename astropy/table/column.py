@@ -1614,8 +1614,8 @@ class MaskedColumnInfo(ColumnInfo):
         -------
         arrays : list of ndarray
         """
-        # np.lexsort has no np.ma override and would sort on the data hidden
-        # under the mask, so convert to Masked, whose lexsort handles masks.
+        # An np.ma array in np.lexsort would be sorted on the data hidden under
+        # the mask, so convert to Masked, which Table.argsort sorts masked last.
         return [
             Masked(ma.getdata(arr, subok=False), mask=mask)
             if (mask := ma.getmaskarray(arr)).any()
