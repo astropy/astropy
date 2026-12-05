@@ -490,6 +490,19 @@ class MaskedNDArrayInfo(MaskedInfoBase, ParentDtypeInfo):
         map.setdefault("mask", getattr(map["data"], "mask", False))
         return self._parent_cls.from_unmasked(**map)
 
+    def get_sortable_arrays(self):
+        """Return a list of arrays which can be lexically sorted to represent
+        the order of the parent column.
+
+        Returns
+        -------
+        arrays : list of MaskedNDArray
+        """
+        col = self._parent
+        if col.dtype.names:
+            return [col[name] for name in col.dtype.names]
+        return [col]
+
 
 class MaskedArraySubclassInfo(MaskedInfoBase):
     """Mixin class to create a subclasses such as MaskedQuantityInfo."""

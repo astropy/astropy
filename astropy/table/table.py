@@ -3787,7 +3787,19 @@ class Table:
             # np.lexsort treats its last argument as the primary sort key,
             # while the sortable arrays are ordered from most to least
             # significant, so reverse the order before calling lexsort.
-            idx = np.lexsort(sortable_arrays[::-1])
+            keys_rev = sortable_arrays[::-1]
+            if any(isinstance(arr, Masked) for arr in keys_rev):
+                # Passing a list (or mixing Masked with Column/Quantity)
+                # bypasses Masked.__array_function__, so use Masked's lexsort
+                # helper directly so masked entries sort to the end and do not
+                # affect tie-breaking of secondary keys.
+                from astropy.utils.masked.function_helpers import (
+                    lexsort as masked_lexsort,
+                )
+
+                idx, _, _ = masked_lexsort(keys_rev)
+            else:
+                idx = np.lexsort(keys_rev)
 
         return idx[::-1] if reverse else idx
 

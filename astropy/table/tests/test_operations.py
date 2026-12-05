@@ -2578,6 +2578,23 @@ def test_argsort_non_sortable_mixin_raises():
         t.argsort("sc")
 
 
+def test_argsort_masked_ndarray_and_time_columns():
+    """Regression test for gh-21028: Masked ndarray and Masked Time sort properly."""
+    t = Table()
+    t["a"] = Masked(np.array([3.0, 1.0, 2.0]), mask=[False, True, False])
+    t.sort("a")
+    assert np.array_equal(t["a"].unmasked, [2.0, 3.0, 1.0])
+    assert np.array_equal(t["a"].mask, [False, False, True])
+
+    times = Time(["2020-01-02", "2020-01-01", "2020-01-03", "2020-01-04"])
+    times[1] = np.ma.masked
+    times[3] = np.ma.masked
+    t_time = Table({"time": times, "b": [1, 20, 2, 10]})
+
+    assert np.all(t_time.argsort("time") == times.argsort())
+    assert np.all(t_time.argsort(["time", "b"]) == [0, 2, 3, 1])
+
+
 def test_sort_indexed_table():
     """Test fix for #9473 and #6545 - and another regression test for #10823."""
     t = Table([[1, 3, 2], [6, 4, 5]], names=("a", "b"))

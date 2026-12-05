@@ -111,6 +111,50 @@ class TestMaskedArrayTable(MaskedArrayTableSetup):
         with pytest.raises(ValueError, match="serialize method must be"):
             self.t.write(name, serialize_method="bad_serialize_method")
 
+    def test_table_sort(self):
+        """Regression test for gh-21028: Table.sort on Masked columns."""
+        # Single-key sort puts masked entries at the end (both QTable and Table).
+        t = self.t.copy()
+        t.sort("ma")
+        assert_masked_equal(t["ma"], self.ma[[2, 1, 0]])
+
+        t_rev = self.t.copy()
+        t_rev.sort("ma", reverse=True)
+        assert_masked_equal(t_rev["ma"], self.ma[[0, 1, 2]])
+
+        # Multi-key sort: masked values in the primary key must sort to the end
+        # without their hidden underlying values affecting secondary key order.
+        vals = np.array([2.0, 1.0, 9.0, 2.0, 0.0])
+        if hasattr(self.a, "unit"):
+            vals = vals << self.a.unit
+        m = Masked(vals, mask=[False, True, True, False, False])
+        t2 = QTable({"ma": m, "b": [2, 20, 10, 1, 5]})
+        t2.sort(["ma", "b"])
+        assert_array_equal(t2["b"], [5, 1, 2, 10, 20])
+        assert_array_equal(t2["ma"].mask, [False, False, False, True, True])
+
+        # Masked column as secondary key sorts masked entries to the end within ties.
+        t3 = QTable({"b": [1, 1, 1, 0, 0], "ma": m})
+        t3.sort(["b", "ma"])
+        assert_array_equal(t3["b"], [0, 0, 1, 1, 1])
+        assert_array_equal(t3["ma"].mask, [False, False, False, True, True])
+
+    def test_table_sort_structured(self):
+        sa = np.array(
+            [(2, 1.0), (1, 3.0), (2, 0.5)],
+            dtype=[("x", int), ("y", float)],
+        )
+        mask = [(False, False), (True, False), (False, True)]
+        t = QTable({"s": Masked(sa, mask=mask)})
+        t.sort("s")
+        assert_array_equal(t["s"]["x"].mask, [False, False, True])
+        assert_array_equal(t["s"]["y"].mask, [False, True, False])
+
+        tr = QTable({"r": Masked(sa.view(np.recarray), mask=mask)})
+        tr.sort("r")
+        assert_array_equal(tr["r"]["x"].mask, [False, False, True])
+        assert_array_equal(tr["r"]["y"].mask, [False, True, False])
+
 
 class TestMaskedQuantityTable(TestMaskedArrayTable, MaskedQuantityTableSetup):
     # Runs tests from TestMaskedArrayTable as well as some extra ones.
