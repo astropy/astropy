@@ -3746,7 +3746,8 @@ class Table:
         kind : {'quicksort', 'mergesort', 'heapsort', 'stable'}, optional
             Passed on to `numpy.argsort` if sorting is on a single column,
             ignored for sorting on multiple columns (including mixin columns
-            that expand into multiple sortable arrays, like |Time|).
+            that expand into multiple sortable arrays, like |Time|, and
+            multidimensional columns).
         reverse : bool
             Sort in reverse order (default=False)
 
@@ -3780,14 +3781,19 @@ class Table:
             except NotImplementedError as err:
                 raise TypeError(f"column {key!r} is not sortable") from err
 
-        if len(sortable_arrays) == 1:
+        # A multidimensional column compares row by row, in C order, like a
+        # NumPy subarray field. np.argsort on that array sorts the last axis
+        # and returns an index per element instead of per row.
+        sort_keys = _row_sort_keys(sortable_arrays)
+
+        if len(sort_keys) == 1:
             kwargs = {"kind": kind} if kind else {}
-            idx = np.argsort(sortable_arrays[0], **kwargs)
+            idx = np.argsort(sort_keys[0], **kwargs)
         else:
             # np.lexsort treats its last argument as the primary sort key,
             # while the sortable arrays are ordered from most to least
             # significant, so reverse the order before calling lexsort.
-            idx = np.lexsort(sortable_arrays[::-1])
+            idx = np.lexsort(sort_keys[::-1])
 
         return idx[::-1] if reverse else idx
 
@@ -4606,3 +4612,21 @@ class QTable(Table):
         return super()._convert_data_to_col(
             data, copy=copy, default_name=default_name, dtype=dtype, name=name
         )
+
+
+def _row_sort_keys(arrays):
+    """One-dimensional sort keys, most significant first.
+
+    A key of shape ``(n, ...)`` is compared in C order within each row, which
+    is how NumPy orders a subarray field. ``np.argsort`` on that array would
+    sort the last axis and return an index for every element.
+    """
+    keys = []
+    for arr in arrays:
+        arr = np.asanyarray(arr)
+        if arr.ndim <= 1:
+            keys.append(arr)
+            continue
+        flat = np.reshape(arr, (arr.shape[0], -1))
+        keys.extend(flat[:, column] for column in range(flat.shape[1]))
+    return keys

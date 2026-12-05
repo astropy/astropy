@@ -1,0 +1,3 @@
+Fixed ``Table.sort`` and ``Table.argsort`` on a multidimensional key column.
+The rows are compared in C order, matching a NumPy subarray field, instead of
+sorting the elements inside each row.

@@ -1491,6 +1491,21 @@ class TestSort:
 
 
 @pytest.mark.parametrize("kwargs", [{}, {"kind": "stable"}, {"kind": "quicksort"}])
+def test_argsort_multidimensional_key():
+    # Rows are compared element by element, as a NumPy subarray field would be.
+    # [0, 9] < [1, 2] < [1, 5] < [2, 1]
+    values = np.array([[2, 1], [1, 5], [1, 2], [0, 9]])
+    t = Table({"a": values, "b": [1, 2, 3, 4]})
+    order = np.array([3, 2, 1, 0])
+    assert np.all(t.argsort("a") == order)
+    assert np.all(t.argsort(["a", "b"]) == order)
+    t.sort("a")
+    assert np.all(t["b"] == [4, 3, 2, 1])
+
+    tied = Table({"a": np.array([[1, 0], [1, 0]]), "b": [2, 1]})
+    assert np.all(tied.argsort(["a", "b"]) == np.array([1, 0]))
+
+
 def test_sort_kind(kwargs):
     t = Table()
     t["a"] = [2, 1, 3, 2, 3, 1]
