@@ -664,6 +664,29 @@ class MaskedNDArray(Masked, np.ndarray, base_cls=np.ndarray, data_cls=np.ndarray
     def unmasked(self):
         return super().view(self._data_cls)
 
+    def __reduce__(self):
+        # ndarray.__reduce__ stores only the data, so add our own state (in
+        # particular the mask), in the same layout used by Quantity. A data
+        # class that overrides __reduce__ (like Quantity) is assumed to store
+        # __dict__ itself, so its pickle format is left unchanged.
+        reduced = super().__reduce__()
+        if self._data_cls.__reduce__ is not np.ndarray.__reduce__:
+            return reduced
+        return reduced[:2] + ((reduced[2], self.__dict__),) + reduced[3:]
+
+    def __setstate__(self, state):
+        # An ndarray state has 4 or 5 elements, so 2 means ours from above.
+        if len(state) == 2:
+            nd_state, own_state = state
+            super().__setstate__(nd_state)
+            self.__dict__.update(own_state)
+        else:
+            super().__setstate__(state)
+        if self._mask is None:
+            # Pickled before the mask was stored (in which case it was lost),
+            # or by a data class that restores __dict__ after this returns.
+            self._set_mask(False)
+
     @classmethod
     def _get_masked_cls(cls, data_cls):
         # Short-cuts
