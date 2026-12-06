@@ -18,8 +18,7 @@ from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple, Self, Union, 
 
 import numpy as np
 
-from astropy.utils.decorators import deprecated
-from astropy.utils.exceptions import AstropyDeprecationWarning, AstropyWarning
+from astropy.utils.exceptions import AstropyWarning
 
 from .errors import UnitConversionError, UnitParserWarning, UnitsError, UnitsWarning
 from .typing import (
@@ -254,13 +253,12 @@ class UnitBase:
             return CompositeUnit(1, [self], [sanitize_power(p)], _error_check=False)
 
     @staticmethod
-    def _warn_about_operation_with_deprecated_type(op: str, other: bytes | str) -> None:
-        warnings.warn(
-            AstropyDeprecationWarning(
-                f"{op} involving a unit and a '{type(other).__name__}' instance are "
-                f"deprecated since v7.1. Convert {other!r} to a unit explicitly."
-            ),
-            stacklevel=3,
+    def _error_about_operation_with_deprecated_type(
+        op: str, other: bytes | str
+    ) -> None:
+        raise TypeError(
+            f"{op} involving a unit and a '{type(other).__name__}' instance are "
+            f"disallowed since v9.0. Convert {other!r} to a unit explicitly."
         )
 
     def __truediv__(self, m):
@@ -270,8 +268,7 @@ class UnitBase:
             return CompositeUnit(1, [self, m], [1, -1], _error_check=False)
 
         if isinstance(m, (bytes, str)):
-            self._warn_about_operation_with_deprecated_type("divisions", m)
-            return self / Unit(m)
+            self._error_about_operation_with_deprecated_type("divisions", m)
 
         try:
             # Cannot handle this as Unit, re-try as Quantity
@@ -283,8 +280,7 @@ class UnitBase:
 
     def __rtruediv__(self, m):
         if isinstance(m, (bytes, str)):
-            self._warn_about_operation_with_deprecated_type("divisions", m)
-            return Unit(m) / self
+            self._error_about_operation_with_deprecated_type("divisions", m)
 
         try:
             # Cannot handle this as Unit.  Here, m cannot be a Quantity,
@@ -312,8 +308,7 @@ class UnitBase:
             return CompositeUnit(1, [self, m], [1, 1], _error_check=False)
 
         if isinstance(m, (bytes, str)):
-            self._warn_about_operation_with_deprecated_type("products", m)
-            return self * Unit(m)
+            self._error_about_operation_with_deprecated_type("products", m)
 
         # Cannot handle this as Unit, re-try as Quantity.
         try:
@@ -325,8 +320,7 @@ class UnitBase:
 
     def __rmul__(self, m):
         if isinstance(m, (bytes, str)):
-            self._warn_about_operation_with_deprecated_type("products", m)
-            return Unit(m) * self
+            self._error_about_operation_with_deprecated_type("products", m)
 
         # Cannot handle this as Unit.  Here, m cannot be a Quantity,
         # so we make it into one, fasttracking when it does not have a unit
@@ -676,13 +670,6 @@ class UnitBase:
             return UNITY
         else:
             return self.get_converter(other, equivalencies)(value)
-
-    @deprecated(since="7.0", alternative="to()")
-    def in_units(self, other, value=1.0, equivalencies=[]):
-        """
-        Alias for `to` for backward compatibility with pynbody.
-        """
-        return self.to(other, value=value, equivalencies=equivalencies)
 
     def decompose(self, bases: Collection["UnitBase"] = ()) -> "UnitBase":
         """
@@ -1829,27 +1816,6 @@ class NamedUnit(UnitBase):
             return f"{names[1]} ({names[0]})"
         else:
             return names[0]
-
-    @deprecated(since="7.0", alternative="to_string()")
-    def get_format_name(self, format):
-        """
-        Get a name for this unit that is specific to a particular
-        format.
-
-        Uses the dictionary passed into the `format` kwarg in the
-        constructor.
-
-        Parameters
-        ----------
-        format : str
-            The name of the format
-
-        Returns
-        -------
-        name : str
-            The name of the unit for the given format.
-        """
-        return self._get_format_name(format)
 
     def _get_format_name(self, format: str) -> str:
         return self._format.get(format, self.name)
