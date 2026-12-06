@@ -519,17 +519,14 @@ class ColumnInfo(BaseColumnInfo):
         Return a list of arrays which can be lexically sorted to represent
         the order of the parent column.
 
-        For Column this is just the column itself.
+        For Column this is just the column itself, or its leaf fields in order
+        for a (possibly nested) structured column.
 
         Returns
         -------
         arrays : list of ndarray
         """
-        col = self._parent
-        # For a structured array return each of the individual fields in order
-        if col.dtype.names:
-            return [col[name] for name in col.dtype.names]
-        return [self._parent]
+        return list(_leaf_fields(self._parent))
 
 
 class BaseColumn(_ColumnGetitemShim, np.ndarray):
@@ -1616,13 +1613,13 @@ class MaskedColumnInfo(ColumnInfo):
         """
         # An np.ma array in np.lexsort would be sorted on the data hidden under
         # the mask, so convert to Masked, which Table.argsort sorts masked last.
-        # Nested structured fields are flattened to their leaf fields, each of
+        # The parent class gives the leaf fields of a structured column, each of
         # which has a plain boolean mask.
         return [
             Masked(ma.getdata(arr, subok=False), mask=mask)
             if (mask := ma.getmaskarray(arr)).any()
             else ma.getdata(arr, subok=False)
-            for arr in _leaf_fields(self._parent)
+            for arr in super().get_sortable_arrays()
         ]
 
     def _represent_as_dict(self) -> dict[str, Any]:

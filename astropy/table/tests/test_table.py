@@ -1586,6 +1586,16 @@ def test_sort_masked_structured_key(make_col):
     assert_array_equal(t.argsort("s"), [2, 1, 0, 3])
 
 
+@pytest.mark.parametrize("keys", ["s", ["s", "b"], ["c", "s"]])
+def test_sort_nested_structured_key(keys):
+    dtype = np.dtype([("x", "i8"), ("y", [("p", "f8"), ("q", "i4")])])
+    data = np.array(
+        [(1, (2.0, 1)), (1, (1.0, 5)), (1, (1.0, 2)), (0, (0.0, 0))], dtype=dtype
+    )
+    t = Table({"s": Column(data), "b": [1, 2, 3, 4], "c": [1, 1, 1, 1]})
+    assert_array_equal(t.argsort(keys), [3, 2, 1, 0])
+
+
 @pytest.mark.parametrize("make_col", [MaskedColumn, Masked])
 @pytest.mark.parametrize("masked", [False, True])
 def test_sort_masked_nested_structured_key(make_col, masked):
