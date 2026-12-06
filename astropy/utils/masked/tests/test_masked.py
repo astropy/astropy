@@ -548,6 +548,28 @@ class TestMaskedArrayCopyFilled(MaskedArraySetup):
         assert ma_copy[0, 1] == self.b[1]
 
 
+@pytest.mark.parametrize(
+    "data",
+    [
+        np.array(["z", "b", "a"]),
+        np.array([b"z", b"b", b"a"]),
+        np.array([None, "b", [1, 2]], dtype=object),
+    ],
+)
+def test_flat_non_numeric(data):
+    """Single items of str, bytes and object arrays are not numpy scalars."""
+    ma = Masked(data, mask=[True, False, False])
+    item = ma.flat[1]
+    assert type(item) is type(ma)
+    assert item.shape == ()
+    assert item.unmasked == data[1]
+    assert not item.mask
+    assert ma.flat[0].mask
+    items = list(ma.flat)
+    assert [item.unmasked.item() for item in items] == list(data)
+    assert [bool(item.mask) for item in items] == [True, False, False]
+
+
 class TestMaskedQuantityCopyFilled(TestMaskedArrayCopyFilled, QuantitySetup):
     pass
 

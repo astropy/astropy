@@ -554,13 +554,21 @@ class MaskedIterator:
     def __iter__(self):
         return self
 
+    def _as_0d(self, value):
+        # For single elements, ndarray.flat returns scalars, which need to be
+        # turned into 0-d arrays to be viewed as Masked.  This cannot be done
+        # with value[...], since str, bytes and the Python objects in an object
+        # array do not support indexing with an Ellipsis.
+        if isinstance(value, np.ndarray):
+            return value
+        out = np.empty((), dtype=self._dataiter.base.dtype)
+        out[()] = value
+        return out
+
     def __getitem__(self, index):
-        out = self._dataiter.__getitem__(index)
+        out = self._as_0d(self._dataiter.__getitem__(index))
         mask = self._maskiter.__getitem__(index)
-        # For single elements, ndarray.flat.__getitem__ returns scalars; these
-        # need a new view as a Masked array.
-        if not isinstance(out, np.ndarray):
-            out = out[...]
+        if not isinstance(mask, np.ndarray):
             mask = mask[...]
 
         return self._masked.from_unmasked(out, mask, copy=False)
@@ -577,7 +585,7 @@ class MaskedIterator:
         """
         Return the next value, or raise StopIteration.
         """
-        out = next(self._dataiter)[...]
+        out = self._as_0d(next(self._dataiter))
         mask = next(self._maskiter)[...]
         return self._masked.from_unmasked(out, mask, copy=False)
 

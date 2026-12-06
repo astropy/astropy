@@ -1,0 +1,2 @@
+Fixed ``Masked`` arrays of strings, bytes or objects raising ``TypeError``
+when a single item was taken from ``.flat``, either by index or by iterating.
