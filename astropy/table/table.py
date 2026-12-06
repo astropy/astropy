@@ -3746,7 +3746,8 @@ class Table:
         kind : {'quicksort', 'mergesort', 'heapsort', 'stable'}, optional
             Passed on to `numpy.argsort` if sorting is on a single column,
             ignored for sorting on multiple columns (including mixin columns
-            that expand into multiple sortable arrays, like |Time|).
+            that expand into multiple sortable arrays, like |Time|, and
+            columns with masked values).
         reverse : bool
             Sort in reverse order (default=False)
 
@@ -3780,14 +3781,33 @@ class Table:
             except NotImplementedError as err:
                 raise TypeError(f"column {key!r} is not sortable") from err
 
-        if len(sortable_arrays) == 1:
+        # Turn the sortable arrays into plain ndarray sort keys, still ordered
+        # from most to least significant.  A Masked array with masked values
+        # becomes two keys: its mask, so that masked values sort last, then its
+        # data with the masked values replaced by a constant, so that ties
+        # among masked values are broken by the next key, or else keep their
+        # original order (as with np.ma and pandas).  The constant is one of
+        # the unmasked values, so that the values hidden under the mask, which
+        # may not be comparable with the others, take no part in the sort.
+        sort_keys = []
+        for arr in sortable_arrays:
+            if isinstance(arr, Masked) and (mask := arr.mask).any():
+                sort_keys.append(mask)
+                # If every value is masked the data cannot affect the order.
+                if mask.all():
+                    continue
+                # argmin gives the first unmasked value.  Take it from the
+                # unmasked data, since Masked.flat fails for some dtypes.
+                arr = arr.filled(arr.unmasked.flat[mask.argmin()])
+            # np.asarray strips the mask from a Masked array.
+            sort_keys.append(np.asarray(arr))
+
+        if len(sort_keys) == 1:
             kwargs = {"kind": kind} if kind else {}
-            idx = np.argsort(sortable_arrays[0], **kwargs)
+            idx = np.argsort(sort_keys[0], **kwargs)
         else:
-            # np.lexsort treats its last argument as the primary sort key,
-            # while the sortable arrays are ordered from most to least
-            # significant, so reverse the order before calling lexsort.
-            idx = np.lexsort(sortable_arrays[::-1])
+            # np.lexsort treats its last argument as the primary sort key.
+            idx = np.lexsort(sort_keys[::-1])
 
         return idx[::-1] if reverse else idx
 

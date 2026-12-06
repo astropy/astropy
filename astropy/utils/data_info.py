@@ -71,6 +71,19 @@ def serialize_context_as(context):
         BaseColumnInfo._serialize_context = old_context
 
 
+def _leaf_fields(arr):
+    """Yield the leaf fields of a structured array, in order.
+
+    This recurses into nested structured dtypes.  An array that is not
+    structured is yielded as is.
+    """
+    if arr.dtype.names:
+        for name in arr.dtype.names:
+            yield from _leaf_fields(arr[name])
+    else:
+        yield arr
+
+
 def dtype_info_name(dtype):
     """Return a human-oriented string name of the ``dtype`` arg.
     This can be use by astropy methods that present type information about
