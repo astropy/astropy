@@ -3791,16 +3791,15 @@ class Table:
         # may not be comparable with the others, take no part in the sort.
         sort_keys = []
         for arr in sortable_arrays:
-            if isinstance(arr, Masked):
-                if (mask := arr.mask).any():
-                    sort_keys.append(mask)
-                    # If every value is masked the data cannot affect the order.
-                    if not mask.all():
-                        data = np.array(arr.unmasked)  # copy, to fill masked values
-                        data[mask] = data[~mask][0]
-                        sort_keys.append(data)
+            if isinstance(arr, Masked) and (mask := arr.mask).any():
+                sort_keys.append(mask)
+                # If every value is masked the data cannot affect the order.
+                if mask.all():
                     continue
-                arr = arr.unmasked
+                # argmin gives the first unmasked value.  Take it from the
+                # unmasked data, since Masked.flat fails for some dtypes.
+                arr = arr.filled(arr.unmasked.flat[mask.argmin()])
+            # np.asarray strips the mask from a Masked array.
             sort_keys.append(np.asarray(arr))
 
         if len(sort_keys) == 1:
