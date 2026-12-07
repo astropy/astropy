@@ -573,7 +573,9 @@ class MaskedIterator:
     def __getitem__(self, index):
         out = self._dataiter.__getitem__(index)
         mask = self._maskiter.__getitem__(index)
-        if not isinstance(out, np.ndarray):
+        # A single element was selected if the mask is a scalar. The data cannot
+        # tell this, since an element of an object array can be an ndarray.
+        if not isinstance(mask, np.ndarray):
             out = self._scalar_to_0d(out)
             mask = mask[...]
 

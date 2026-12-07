@@ -570,6 +570,25 @@ def test_flat_non_numeric(data):
     assert [bool(item.mask) for item in items] == [True, False, False]
 
 
+def test_flat_object_holding_array():
+    """A single item of an object array can itself be an ndarray."""
+    stored = np.array([1.0, 2.0, 3.0])
+    data = np.empty(2, dtype=object)
+    data[0] = stored
+    data[1] = None
+    ma = Masked(data, mask=[True, False])
+    for item in (ma.flat[0], next(ma.flat)):
+        assert type(item) is type(ma)
+        assert item.dtype == object
+        assert item.shape == ()
+        assert item.unmasked.item() is stored
+        assert item.mask
+    sliced = ma.flat[0:2]
+    assert sliced.dtype == object
+    assert sliced.shape == (2,)
+    assert_array_equal(sliced.mask, [True, False])
+
+
 class TestMaskedQuantityCopyFilled(TestMaskedArrayCopyFilled, QuantitySetup):
     pass
 
