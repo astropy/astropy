@@ -391,6 +391,23 @@ class TestChecksumFunctions(BaseChecksumTests):
             if not (hasattr(hdul[0], "_checksum") and not hdul[0]._checksum):
                 pytest.fail("Non-empty CHECKSUM keyword")
 
+    def test_preserve_comment(self):
+        testfile = self.temp("custom_checksum.fits")
+        hdu = fits.PrimaryHDU(data=np.arange(100, dtype=np.int32))
+        hdu.add_checksum(when="my custom comment")
+        hdu.writeto(testfile)
+
+        with fits.open(testfile) as hdul:
+            assert hdul[0].header.comments["DATASUM"] == "my custom comment"
+            assert hdul[0].header.comments["CHECKSUM"] == "my custom comment"
+
+        with fits.open(testfile, mode="update") as hdul:
+            hdul[0].data[0] = 42
+
+        with fits.open(testfile) as hdul:
+            assert hdul[0].header.comments["DATASUM"] == "my custom comment"
+            assert hdul[0].header.comments["CHECKSUM"] == "my custom comment"
+
     def test_open_update_mode_preserve_checksum(self):
         """
         Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/148 where
@@ -441,6 +458,14 @@ class TestChecksumFunctions(BaseChecksumTests):
             assert (data2["TIME"][1:] == data["TIME"][1:]).all()
             assert data2["TIME"][0] == 42
 
+            # check that comments were updated too
+            comments = header.comments
+            comments2 = header2.comments
+            assert comments["DATASUM"].startswith("data unit checksum updated 2010")
+            assert comments["CHECKSUM"].startswith("HDU checksum updated 2010")
+            assert comments2["DATASUM"].startswith("data unit checksum updated 2013")
+            assert comments2["CHECKSUM"].startswith("HDU checksum updated 2013")
+
         with fits.open(testfile, mode="update", checksum="remove") as hdul:
             pass
 
@@ -466,10 +491,13 @@ class TestChecksumFunctions(BaseChecksumTests):
 
         testfile = self.temp("test.fits")
         with fits.open(self.data("tb.fits")) as hdul:
-            hdul[0].header["DATASUM"] = "1       "
-            hdul[0].header["CHECKSUM"] = "8UgqATfo7TfoATfo"
-            hdul[1].header["DATASUM"] = "2349680925"
-            hdul[1].header["CHECKSUM"] = "11daD8bX98baA8bU"
+            # the checksums used here are the ones that will be recomputed
+            # later with the correct comment. For now we use the default
+            # comment without the date, so later recomputation actually happens
+            hdul[0].header["DATASUM"] = ("1       ", "data unit checksum updated")
+            hdul[0].header["CHECKSUM"] = ("8UgqATfo7TfoATfo", "HDU checksum updated")
+            hdul[1].header["DATASUM"] = ("2349680925", "data unit checksum updated")
+            hdul[1].header["CHECKSUM"] = ("11daD8bX98baA8bU", "HDU checksum updated")
             hdul.writeto(testfile)
 
         with fits.open(testfile) as hdul:
