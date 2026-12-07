@@ -709,11 +709,10 @@ class TimeDecimalYear(TimeNumeric):
         jd1_start, jd2_start = erfa.dtf2d(scale, iy_start, imon, iday, ihr, imin, isec)
         jd1_end, jd2_end = erfa.dtf2d(scale, iy_start + 1, imon, iday, ihr, imin, isec)
 
-        t_start = Time(jd1_start, jd2_start, scale=self.scale, format="jd")
-        t_end = Time(jd1_end, jd2_end, scale=self.scale, format="jd")
-        t_frac = t_start + (t_end - t_start) * y_frac
-
-        self.jd1, self.jd2 = day_frac(t_frac.jd1, t_frac.jd2)
+        # Interpolate in JD, as to_value does. A Time difference would count
+        # a leap second as extra length of a UTC year.
+        dt1, dt2 = day_frac(jd1_end - jd1_start, jd2_end - jd2_start, factor=y_frac)
+        self.jd1, self.jd2 = day_frac(jd1_start + dt1, jd2_start + dt2)
 
     def to_value(self, **kwargs):
         scale = self.scale.upper().encode("ascii")

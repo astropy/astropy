@@ -1675,6 +1675,17 @@ def test_decimalyear_no_quantity():
         Time(2005.5 * u.yr, format="decimalyear")
 
 
+@pytest.mark.parametrize("scale", ["utc", "tai"])
+def test_decimalyear_roundtrip_leap_second_year(scale):
+    # 1992 and 2016 have a leap second (in June and December).
+    t = Time(["1992-06-08 12:00:00", "1992-07-01", "2016-06-08 12:00:00"], scale=scale)
+    t2 = Time(t.decimalyear, format="decimalyear", scale=scale)
+    assert np.all(abs(t2 - t) < 10 * u.us)
+    # The fraction is measured in days of the year, as in to_value.
+    t3 = Time(2016.5, format="decimalyear", scale=scale)
+    assert t3.isot == "2016-07-02T00:00:00.000"
+
+
 def test_fits_year0():
     t = Time(1721425.5, format="jd", scale="tai")
     assert t.fits == "0001-01-01T00:00:00.000"
