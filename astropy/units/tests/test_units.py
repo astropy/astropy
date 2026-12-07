@@ -1042,6 +1042,17 @@ def test_fractional_rounding_errors_simple():
     assert x.powers[0].denominator == 5
 
 
+@pytest.mark.parametrize(
+    ("unit", "si_unit", "expected"),
+    [
+        (imperial.lbf, u.N, 4.4482216152605),
+        (imperial.hp, u.W, 745.6998715822702),
+    ],
+)
+def test_imperial_mechanical_conversions(unit, si_unit, expected):
+    assert_allclose(unit.to(si_unit), expected, rtol=1e-14, atol=0)
+
+
 def test_enable_unit_groupings():
     with cds.enable():
         assert cds.mmHg in u.Pa.find_equivalent_units()
