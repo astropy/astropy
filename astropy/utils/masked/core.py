@@ -19,6 +19,7 @@ which can also be overridden if needed.
 import abc
 import builtins
 import importlib
+import operator
 
 import numpy as np
 
@@ -550,25 +551,30 @@ class MaskedIterator:
         self._masked = m
         self._dataiter = m.unmasked.flat
         self._maskiter = m.mask.flat
+        # For single elements, ndarray.flat returns scalars, which need to be
+        # turned into 0-d arrays to be viewed as Masked.  NumPy scalars of the
+        # dtype kinds listed below do this fastest with value[...].  That does
+        # not work for str, bytes, StringDType or the Python objects in an
+        # object array, which do not support indexing with an Ellipsis, so for
+        # those (and any other kind) the 0-d array is built by assignment.
+        if m.dtype.kind in "biufcmMV":
+            self._scalar_to_0d = operator.itemgetter(Ellipsis)
+        else:
+            self._scalar_to_0d = self._scalar_to_0d_by_assignment
 
     def __iter__(self):
         return self
 
-    def _as_0d(self, value):
-        # For single elements, ndarray.flat returns scalars, which need to be
-        # turned into 0-d arrays to be viewed as Masked.  This cannot be done
-        # with value[...], since str, bytes and the Python objects in an object
-        # array do not support indexing with an Ellipsis.
-        if isinstance(value, np.ndarray):
-            return value
-        out = np.empty((), dtype=self._dataiter.base.dtype)
+    def _scalar_to_0d_by_assignment(self, value):
+        out = np.empty((), dtype=self._masked.dtype)
         out[()] = value
         return out
 
     def __getitem__(self, index):
-        out = self._as_0d(self._dataiter.__getitem__(index))
+        out = self._dataiter.__getitem__(index)
         mask = self._maskiter.__getitem__(index)
-        if not isinstance(mask, np.ndarray):
+        if not isinstance(out, np.ndarray):
+            out = self._scalar_to_0d(out)
             mask = mask[...]
 
         return self._masked.from_unmasked(out, mask, copy=False)
@@ -585,7 +591,7 @@ class MaskedIterator:
         """
         Return the next value, or raise StopIteration.
         """
-        out = self._as_0d(next(self._dataiter))
+        out = self._scalar_to_0d(next(self._dataiter))
         mask = next(self._maskiter)[...]
         return self._masked.from_unmasked(out, mask, copy=False)
 
