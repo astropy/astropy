@@ -18,7 +18,9 @@ which can also be overridden if needed.
 
 import abc
 import builtins
+import functools
 import importlib
+import operator
 
 import numpy as np
 
@@ -547,6 +549,13 @@ def _comparison_method(op):
     return _compare
 
 
+def _scalar_to_0d_by_assignment(dtype, value):
+    """Turn a single array element into a 0-d array of the given dtype."""
+    out = np.empty((), dtype=dtype)
+    out[()] = value
+    return out
+
+
 class MaskedIterator:
     """
     Flat iterator object to iterate over Masked Arrays.
@@ -571,6 +580,18 @@ class MaskedIterator:
         self._masked = m
         self._dataiter = m.unmasked.flat
         self._maskiter = m.mask.flat
+        # For single elements, ndarray.flat returns scalars, which need to be
+        # turned into 0-d arrays to be viewed as Masked.  NumPy scalars of the
+        # dtype kinds listed below do this fastest with value[...].  That does
+        # not work for str, bytes, StringDType or the Python objects in an
+        # object array, which do not support indexing with an Ellipsis, so for
+        # those (and any other kind) the 0-d array is built by assignment.
+        if m.dtype.kind in "biufcmMV":
+            self._scalar_to_0d = operator.itemgetter(Ellipsis)
+        else:
+            # Not a bound method, since storing that on the instance would
+            # create a reference cycle that keeps the masked array alive.
+            self._scalar_to_0d = functools.partial(_scalar_to_0d_by_assignment, m.dtype)
 
     def __iter__(self):
         return self
@@ -578,10 +599,10 @@ class MaskedIterator:
     def __getitem__(self, index):
         out = self._dataiter.__getitem__(index)
         mask = self._maskiter.__getitem__(index)
-        # For single elements, ndarray.flat.__getitem__ returns scalars; these
-        # need a new view as a Masked array.
-        if not isinstance(out, np.ndarray):
-            out = out[...]
+        # A single element was selected if the mask is a scalar. The data cannot
+        # tell this, since an element of an object array can be an ndarray.
+        if not isinstance(mask, np.ndarray):
+            out = self._scalar_to_0d(out)
             mask = mask[...]
 
         return self._masked.from_unmasked(out, mask, copy=False)
@@ -598,7 +619,7 @@ class MaskedIterator:
         """
         Return the next value, or raise StopIteration.
         """
-        out = next(self._dataiter)[...]
+        out = self._scalar_to_0d(next(self._dataiter))
         mask = next(self._maskiter)[...]
         return self._masked.from_unmasked(out, mask, copy=False)
 
