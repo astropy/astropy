@@ -1,0 +1,4 @@
+Fixed ``Masked`` arrays of strings, bytes or objects raising ``TypeError``
+when a single item was taken from ``.flat``, either by index or by iterating.
+Also fixed ``.flat[i]`` on a ``Masked`` object array returning the wrong result
+when the item is itself an array.
