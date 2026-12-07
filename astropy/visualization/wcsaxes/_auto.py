@@ -2,6 +2,8 @@ from itertools import permutations
 
 import numpy as np
 
+from .frame import RectangularFrame
+
 __all__ = ["auto_assign_coord_positions"]
 
 
@@ -71,7 +73,14 @@ def auto_assign_coord_positions(ax):
         return
 
     # Extract the spines for the frame
-    spines = ax.coords.frame._spine_auto_position_order
+    frame = ax.coords.frame
+    spines = frame._spine_auto_position_order
+    prefer_perpendicular = (
+        type(frame) is RectangularFrame
+        and len(ax._all_coords) == 1
+        and len(auto_coords) == 2
+        and not already_used
+    )
 
     # Construct a new list of spines taking into account excluded ones
     spines = "".join(s for s in spines if s not in already_used)
@@ -83,10 +92,9 @@ def auto_assign_coord_positions(ax):
         spines = spines + "".join(" " * (len(auto_coords) - len(spines)))
     options = permutations(spines, r=len(auto_coords))
 
-    # We now loop through and check different assignments based on the options
-    # and try and find the one that maximises the number of tick labels in the
-    # overall plot.
-    n_tick_max = -1
+    # Rank assignments by tick count, preferring a usable side in each
+    # direction when automatically placing a pair on a rectangular frame.
+    best_score = (False, -1)
     best_option = None
     for option in options:
         # Check if option is consistent with any fixed tick positions - that
@@ -117,9 +125,14 @@ def auto_assign_coord_positions(ax):
         if len(idx) > 0:
             n_tick -= n_on_each_sorted[: idx[-1]].count(0)
 
-        # Keep track of the best option so far
-        if n_tick > n_tick_max:
-            n_tick_max = n_tick
+        perpendicular = (
+            prefer_perpendicular
+            and all(n_on_each.values())
+            and sum(s in "bt" for s in option) == 1
+        )
+        score = (perpendicular, n_tick)
+        if score > best_score:
+            best_score = score
             best_option = option
 
     # If no option was found to be consistent with fixed tick positions,

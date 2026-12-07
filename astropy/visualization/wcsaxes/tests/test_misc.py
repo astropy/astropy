@@ -1020,6 +1020,71 @@ def test_auto_assign_coord_positions_no_consistent_option(
     fig.savefig(tmp_path / "plot.png")
 
 
+@pytest.mark.parametrize(
+    ("case", "expected"),
+    [
+        ("rotated", None),
+        ("unrotated", {"b", "l"}),
+        ("fixed_labels", {"b", "t"}),
+        ("fixed_ticks", {"b", "t"}),
+        ("no_perpendicular_ticks", {"b", "t"}),
+        ("custom_frame", {"b", "t"}),
+    ],
+)
+def test_auto_assign_coord_positions_rectangular(ignore_matplotlibrc, case, expected):
+    # Use the thin, rotated field from gh-18795. The PC matrix applies
+    # the rotation in world coordinates despite unequal pixel scales.
+    width, height = 200, 12
+    angle = np.deg2rad(0 if case == "unrotated" else 22)
+    dx, dy = 0.12, 0.5
+    wcs = WCS(naxis=2)
+    wcs.wcs.crpix = [(width + 1) / 2, (height + 1) / 2]
+    wcs.wcs.crval = [-391, 969]
+    wcs.wcs.cunit = ["arcsec", "arcsec"]
+    wcs.wcs.cdelt = [dx, dy]
+    wcs.wcs.pc = [
+        [np.cos(angle), np.sin(angle) * dy / dx],
+        [-np.sin(angle) * dx / dy, np.cos(angle)],
+    ]
+
+    class CustomFrame(RectangularFrame):
+        pass
+
+    fig = Figure()
+    canvas = FigureCanvasAgg(fig)
+    ax = fig.add_subplot(
+        projection=wcs,
+        frame_class=CustomFrame if case == "custom_frame" else RectangularFrame,
+    )
+    ax.imshow(np.zeros((height, width)), aspect=dy / dx)
+
+    if case == "fixed_labels":
+        ax.coords[0].set_ticklabel_position("t")
+        ax.coords[1].set_ticklabel_position("b")
+    elif case == "fixed_ticks":
+        ax.coords[0].set_ticks_position("t")
+        ax.coords[1].set_ticks_position("b")
+    elif case == "no_perpendicular_ticks":
+        ax.coords[0].set_ticks(values=[-400, -395, -390, -385] * u.arcsec)
+        ax.coords[1].set_ticks(values=[968, 970] * u.arcsec)
+    elif case == "custom_frame":
+        for coord in ax.coords:
+            coord.set_ticks_position("bltr")
+            coord.set_ticklabel_position("#")
+
+    canvas.draw()
+
+    positions = [coord.get_ticklabel_position()[0] for coord in ax.coords]
+    if case == "rotated":
+        assert set(positions) & {"b", "t"}
+        assert set(positions) & {"l", "r"}
+    else:
+        assert set(positions) == expected
+    assert all(coord._ticks.world[side] for coord, side in zip(ax.coords, positions))
+    if case in {"fixed_labels", "fixed_ticks"}:
+        assert positions == ["t", "b"]
+
+
 @pytest.mark.parametrize("cunit", ["deg", "arcsec"])
 def test_beam_scalebar_non_degree_world_units(cunit):
     # Regression test for a bug that caused beams and scale bars to have the
