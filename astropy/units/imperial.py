@@ -80,7 +80,9 @@ def_unit(
     ["st", "stone"], 14 * lb, namespace=_ns, doc="International avoirdupois stone: mass"
 )
 def_unit(["ton"], 2000 * lb, namespace=_ns, doc="International avoirdupois ton: mass")
-def_unit(["slug"], 32.174049 * lb, namespace=_ns, doc="slug: mass")
+# A slug is the mass accelerated at 1 ft/s² by one pound-force.
+# Standard gravity is exactly 9.80665 m/s².
+def_unit(["slug"], 9.80665 * lb * si.m / ft, namespace=_ns, doc="slug: mass")
 
 
 ###########################################################################
@@ -131,9 +133,9 @@ def_unit("psi", lbf * inch**-2, namespace=_ns, doc="Pound per square inch: press
 # Imperial units
 def_unit(
     ["hp", "horsepower"],
-    si.W / 0.00134102209,
+    550 * ft * lbf / si.s,
     namespace=_ns,
-    doc="Electrical horsepower",
+    doc="Mechanical horsepower",
 )
 
 
