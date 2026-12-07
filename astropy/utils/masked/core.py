@@ -18,6 +18,7 @@ which can also be overridden if needed.
 
 import abc
 import builtins
+import functools
 import importlib
 import operator
 
@@ -527,6 +528,13 @@ def _comparison_method(op):
     return _compare
 
 
+def _scalar_to_0d_by_assignment(dtype, value):
+    """Turn a single array element into a 0-d array of the given dtype."""
+    out = np.empty((), dtype=dtype)
+    out[()] = value
+    return out
+
+
 class MaskedIterator:
     """
     Flat iterator object to iterate over Masked Arrays.
@@ -560,15 +568,12 @@ class MaskedIterator:
         if m.dtype.kind in "biufcmMV":
             self._scalar_to_0d = operator.itemgetter(Ellipsis)
         else:
-            self._scalar_to_0d = self._scalar_to_0d_by_assignment
+            # Not a bound method, since storing that on the instance would
+            # create a reference cycle that keeps the masked array alive.
+            self._scalar_to_0d = functools.partial(_scalar_to_0d_by_assignment, m.dtype)
 
     def __iter__(self):
         return self
-
-    def _scalar_to_0d_by_assignment(self, value):
-        out = np.empty((), dtype=self._masked.dtype)
-        out[()] = value
-        return out
 
     def __getitem__(self, index):
         out = self._dataiter.__getitem__(index)

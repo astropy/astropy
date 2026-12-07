@@ -4,8 +4,10 @@
 Functions, including ufuncs, are tested in test_functions.py
 """
 
+import gc
 import operator
 import sys
+import weakref
 
 import numpy as np
 import pytest
@@ -554,6 +556,8 @@ class TestMaskedArrayCopyFilled(MaskedArraySetup):
         np.array(["z", "b", "a"]),
         np.array([b"z", b"b", b"a"]),
         np.array([None, "b", [1, 2]], dtype=object),
+        np.array(["z", "b", "a"], dtype=np.dtypes.StringDType()),
+        np.array(["z", "b", "a"], dtype=np.dtypes.StringDType(na_object=None)),
     ],
 )
 def test_flat_non_numeric(data):
@@ -587,6 +591,59 @@ def test_flat_object_holding_array():
     assert sliced.dtype == object
     assert sliced.shape == (2,)
     assert_array_equal(sliced.mask, [True, False])
+
+
+def test_flat_structured():
+    """Single items of a structured array have a structured mask."""
+    stored = [1, 2]
+    data = np.array(
+        [(1, "abc", None), (2, "de", stored)],
+        dtype=[("i", "i4"), ("s", "U3"), ("o", "O")],
+    )
+    mask = np.array(
+        [(True, False, True), (False, True, False)],
+        dtype=[("i", "?"), ("s", "?"), ("o", "?")],
+    )
+    ma = Masked(data, mask=mask)
+    flat = ma.flat
+    for i in range(2):
+        for item in (ma.flat[i], next(flat)):
+            assert type(item) is type(ma)
+            assert item.shape == ()
+            assert item.dtype == data.dtype
+            assert item.mask.dtype == mask.dtype
+            assert item.mask == mask[i]
+            assert item.unmasked["i"] == data["i"][i]
+            assert item.unmasked["s"] == data["s"][i]
+            assert item.unmasked["o"].item() is data["o"][i]
+    sliced = ma.flat[0:2]
+    assert sliced.shape == (2,)
+    assert_array_equal(sliced.mask, mask)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        np.arange(3.0),
+        np.array(["z", "b", "a"]),
+        np.array([None, "b", [1, 2]], dtype=object),
+    ],
+)
+def test_flat_no_reference_cycle(data):
+    """The iterator must not keep itself and its array alive via a cycle."""
+    ma = Masked(data, copy=False)
+    flat = ma.flat
+    ma_ref = weakref.ref(ma)
+    flat_ref = weakref.ref(flat)
+    gc_was_enabled = gc.isenabled()
+    gc.disable()
+    try:
+        del ma, flat
+        assert flat_ref() is None
+        assert ma_ref() is None
+    finally:
+        if gc_was_enabled:
+            gc.enable()
 
 
 class TestMaskedQuantityCopyFilled(TestMaskedArrayCopyFilled, QuantitySetup):
