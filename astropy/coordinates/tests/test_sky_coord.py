@@ -1150,6 +1150,23 @@ def test_directional_offset_by():
     assert 59.9 < sc2.dec.degree < 60.0
 
 
+@pytest.mark.parametrize("dec", [90, -90] * u.deg)
+def test_directional_offset_by_small_offset_at_pole(dec):
+    # Regression test for gh-21043: a small offset from a pole was rounded
+    # back onto the pole.
+    sep = 1 * u.mas
+    sc1 = SkyCoord(37 * u.deg, dec)
+    sc2 = sc1.directional_offset_by(45 * u.deg, sep)
+    assert_allclose(np.abs(sc2.dec), 90 * u.deg - sep, atol=1e-6 * u.mas, rtol=0)
+    assert_allclose(sc1.separation(sc2), sep, atol=1e-6 * u.mas, rtol=0)
+
+    # An array of distances from a scalar polar start.
+    seps = [1, 2, 3] * u.mas
+    sc3 = sc1.directional_offset_by(45 * u.deg, seps)
+    assert_allclose(np.abs(sc3.dec), 90 * u.deg - seps, atol=1e-6 * u.mas, rtol=0)
+    assert np.all(sc3.ra == sc2.ra)
+
+
 def test_table_to_coord():
     """
     Checks "end-to-end" use of `Table` with `SkyCoord` - the `Quantity`

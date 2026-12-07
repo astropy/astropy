@@ -127,33 +127,26 @@ def offset_by(lon, lat, posang, distance):
     cos_B = np.cos(posang)
     sin_B = np.sin(posang)
 
-    # cosine rule: Know two sides: a,c and included angle: B; get unknown side b
-    cos_b = cos_c * cos_a + sin_c * sin_a * cos_B
-    # sin_b = np.sqrt(1 - cos_b**2)
-    # sine rule and cosine rule for A (using both lets arctan2 pick quadrant).
-    # multiplying both sin_A and cos_A by x=sin_b * sin_c prevents /0 errors
-    # at poles.  Correct for the x=0 multiplication a few lines down.
-    # sin_A/sin_a == sin_B/sin_b    # Sine rule
-    xsin_A = sin_a * sin_B * sin_c
-    # cos_a == cos_b * cos_c + sin_b * sin_c * cos_A  # cosine rule
-    xcos_A = cos_a - cos_b * cos_c
+    # Cartesian components of the final point, with z towards the pole and x
+    # towards the starting longitude.  The latitude is taken from z and the
+    # length of the (x, y) projection rather than from arcsin(z): close to a
+    # pole z only changes to second order in the distance, so small offsets
+    # would be rounded away.
+    x = sin_c * cos_a - cos_c * sin_a * cos_B
+    y = sin_a * sin_B
+    z = cos_c * cos_a + sin_c * sin_a * cos_B
 
-    A = Angle(np.arctan2(xsin_A, xcos_A), u.radian)
+    # The change in longitude is the angle A at the pole of the triangle.
+    A = Angle(np.arctan2(y, x), u.radian)
     # Treat the poles as if they are infinitesimally far from pole but at given lon
     small_sin_c = sin_c < 1e-12
     if small_sin_c.any():
         # For south pole (cos_c = -1), A = posang; for North pole, A=180 deg - posang
         A_pole = (90 * u.deg + cos_c * (90 * u.deg - Angle(posang, u.radian))).to(u.rad)
-        if A.shape:
-            # broadcast to ensure the shape is like that of A, which is also
-            # affected by the (possible) shapes of lat, posang, and distance.
-            small_sin_c = np.broadcast_to(small_sin_c, A.shape)
-            A[small_sin_c] = A_pole[small_sin_c]
-        else:
-            A = A_pole
+        A = Angle(np.where(small_sin_c, A_pole, A), u.radian)
 
     outlon = (Angle(lon, u.radian) + A).wrap_at(360.0 * u.deg).to(u.deg)
-    outlat = Angle(np.arcsin(cos_b), u.radian).to(u.deg)
+    outlat = Angle(np.arctan2(z, np.hypot(x, y)), u.radian).to(u.deg)
 
     return outlon, outlat
 
