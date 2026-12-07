@@ -1213,7 +1213,16 @@ class _ValidHDU(_BaseHDU, _Verify):
         cs = self._calculate_datasum()
 
         if when is None:
-            when = f"data unit checksum updated {self._get_timestamp()}"
+            default_comment = "data unit checksum updated"
+            try:
+                hdr_when = self._header.comments[datasum_keyword]
+            except KeyError:
+                hdr_when = None
+            if hdr_when is not None and not hdr_when.startswith(default_comment):
+                # preserve comment if it is not the default one
+                when = hdr_when
+            else:
+                when = f"{default_comment} {self._get_timestamp()}"
 
         self._header[datasum_keyword] = (str(cs), when)
         return cs
@@ -1262,7 +1271,16 @@ class _ValidHDU(_BaseHDU, _Verify):
             data_cs = self._calculate_datasum()
 
         if when is None:
-            when = f"HDU checksum updated {self._get_timestamp()}"
+            default_comment = "HDU checksum updated"
+            try:
+                hdr_when = self._header.comments[checksum_keyword]
+            except KeyError:
+                hdr_when = None
+            if hdr_when is not None and not hdr_when.startswith(default_comment):
+                # preserve comment if it is not the default one
+                when = hdr_when
+            else:
+                when = f"{default_comment} {self._get_timestamp()}"
 
         # Add the CHECKSUM card to the header with a value of all zeros.
         if datasum_keyword in self._header:
