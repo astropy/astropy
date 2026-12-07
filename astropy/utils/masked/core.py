@@ -23,7 +23,7 @@ import importlib
 import numpy as np
 
 from astropy.utils.compat import NUMPY_LT_2_5
-from astropy.utils.data_info import ParentDtypeInfo
+from astropy.utils.data_info import ParentDtypeInfo, _leaf_fields
 from astropy.utils.shapes import NDArrayShapeMethods, ShapedLikeNDArray
 
 from .function_helpers import (
@@ -453,6 +453,27 @@ class MaskedNDArrayInfo(MaskedInfoBase, ParentDtypeInfo):
     # as separate columns, use column names <name> and <name>.mask (instead
     # of default encoding as <name>.data and <name>.mask).
     _represent_as_dict_primary_data = "data"
+
+    def get_sortable_arrays(self):
+        """
+        Return a list of arrays which can be lexically sorted to represent
+        the order of the parent column.
+
+        This is the masked array itself, or its leaf fields in order for a
+        (possibly nested) structured dtype.  Sorting puts masked values last.
+
+        Returns
+        -------
+        arrays : list of ndarray
+        """
+        arrays = list(_leaf_fields(self._parent))
+        # Sorting a multidimensional array would sort the elements within each
+        # row and not the rows themselves.
+        if any(arr.ndim > 1 for arr in arrays):
+            raise NotImplementedError(
+                f"multidimensional column {self.name} is not sortable"
+            )
+        return arrays
 
     def _represent_as_dict(self):
         out = super()._represent_as_dict()
