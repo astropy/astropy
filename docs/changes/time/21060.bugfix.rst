@@ -1,0 +1,3 @@
+Fixed ``TimeDelta`` raising ``ValueError`` for masked input with masked elements
+when using a format that only exists for ``TimeDelta``, such as ``"sec"``.
+Masked elements are now filled internally with a zero time delta.
