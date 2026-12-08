@@ -437,6 +437,36 @@ def test_all_formats(format_, masked_cls, masked_array_type):
     assert np.all(tm2 == t2)
 
 
+@pytest.mark.parametrize("format_", TimeDelta.FORMATS)
+@pytest.mark.parametrize("masked_cls", [np.ma.MaskedArray, Masked])
+def test_all_formats_timedelta(format_, masked_cls):
+    """Masked input with masked elements works for all TimeDelta formats.
+
+    Regression test for gh-21060, where formats that do not exist for
+    ``Time`` raised a ValueError and "datetime" got a fill value of the
+    wrong type.
+    """
+    jd = np.array([0.25, 1.375, 2.125])
+    mask = np.array([True, False, False])
+    dt = TimeDelta(jd, format="jd")
+    dtm = TimeDelta(masked_cls(jd, mask=mask), format="jd")
+    assert dtm.masked and np.all(dtm.mask == mask)
+
+    dt_format = getattr(dt, format_)
+    dtm_format = getattr(dtm, format_)
+    if format_ == "quantity_str":
+        # Output is an object array, but input must be str.
+        dt_format = dt_format.astype(str)
+        dtm_format = dtm_format.astype(str)
+    dt2 = TimeDelta(dt_format, format=format_)
+    dtm2 = TimeDelta(masked_cls(dt_format, mask=mask), format=format_)
+    assert dtm2.masked and np.all(dtm2.mask == mask)
+    assert np.all(dtm2[1:] == dt2[1:])
+    dtm3 = TimeDelta(dtm_format, format=format_)
+    assert dtm3.masked and np.all(dtm3.mask == mask)
+    assert np.all(dtm3[1:] == dt2[1:])
+
+
 def test_datetime64_with_nat():
     dt64 = np.array(["nat", "2001-02-03", "2001-02-04"], dtype="datetime64[ns]")
     mdt64 = Masked(dt64, mask=[False, True, False])
