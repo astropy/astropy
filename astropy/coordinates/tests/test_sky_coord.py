@@ -1120,6 +1120,11 @@ def test_directional_offset_by():
                 < 1e-3
             )
 
+    # Offsets longer than 180 degrees take the other longitude branch at a pole.
+    for lat, expected_ra in [(90, 352), (-90, 262)]:
+        sc1 = SkyCoord(37 * u.deg, lat * u.deg)
+        sc2 = sc1.directional_offset_by(45 * u.deg, 270 * u.deg)
+        assert allclose([sc2.ra.degree, sc2.dec.degree], [expected_ra, 0])
     # Specific test cases
     # Go over the North pole a little way, and
     # over the South pole a long way, to get to same spot

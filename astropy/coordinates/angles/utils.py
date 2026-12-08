@@ -142,8 +142,21 @@ def offset_by(lon, lat, posang, distance):
     # Treat the poles as if they are infinitesimally far from pole but at given lon
     small_sin_c = sin_c < 1e-12
     if small_sin_c.any():
-        # For south pole (cos_c = -1), A = posang; for North pole, A=180 deg - posang
-        A_pole = (90 * u.deg + cos_c * (90 * u.deg - Angle(posang, u.radian))).to(u.rad)
+        # Treat the pole as the limit of a point at the same longitude.
+        posang = Angle(posang, u.radian)
+        A_pole = 90 * u.deg + cos_c * (90 * u.deg - posang)
+        # When sin(distance) is negative, both components used to determine
+        # the longitude change change sign, selecting the other atan2 branch.
+        A_pole = Angle(
+            np.where(
+                sin_a < 0,
+                np.arctan2(
+                    sin_a * np.sin(posang), -cos_c * sin_a * np.cos(posang)
+                ),
+                A_pole.to_value(u.rad),
+            ),
+            u.rad,
+        )
         if A.shape:
             # broadcast to ensure the shape is like that of A, which is also
             # affected by the (possible) shapes of lat, posang, and distance.
