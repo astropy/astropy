@@ -2452,6 +2452,21 @@ class TimeDeltaFormat(TimeFormat):
         return scale
 
 
+    @classmethod
+    @functools.cache
+    def fill_value(cls, subfmt):
+        """
+        Return a value corresponding to a zero time delta in this format.
+
+        This is used as a fill value for masked arrays. It cannot go through
+        `Time` like the base class version, since some formats exist only
+        for `TimeDelta` and others, like "datetime", have a different type
+        for `Time` and `TimeDelta`.
+        """
+        tm = TimeDelta(0.0, format="jd")
+        return tm.to_value(format=cls.name, subfmt=subfmt)
+
+
 class TimeDeltaNumeric(TimeDeltaFormat, TimeNumeric):
     _check_finite = False
 
@@ -2788,4 +2803,4 @@ def _broadcast_writeable(jd1, jd2):
 
 # Import symbols from core.py that are used in this module. This succeeds
 # because __init__.py imports format.py just before core.py.
-from .core import TIME_DELTA_SCALES, TIME_SCALES, ScaleValueError, Time  # noqa: E402
+from .core import TIME_DELTA_SCALES, TIME_SCALES, ScaleValueError, Time, TimeDelta  # noqa: E402
