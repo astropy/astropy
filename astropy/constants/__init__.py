@@ -11,7 +11,6 @@ A typical use case might be::
     >>> E = m * c**2
     >>> E.to('MeV')  # doctest: +FLOAT_CMP
     <Quantity 0.510998927603161 MeV>
-
 """
 
 import warnings
@@ -52,7 +51,8 @@ with warnings.catch_warnings():
 _lines.append(_lines[1])
 
 if __doc__ is not None:
-    __doc__ += "\n".join(_lines)
+    # The blank line keeps the table from being read as part of the doctest output
+    __doc__ += "\n" + "\n".join(_lines)
 
 
 # Clean up namespace
