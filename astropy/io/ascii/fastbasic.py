@@ -24,6 +24,8 @@ class FastBasic(metaclass=core.MetaBaseReader):
     fill_extra_cols = False
     guessing = False
     strict_names = False
+    # Encoding used when writing to a file name; None means the locale encoding
+    encoding = None
 
     def __init__(self, default_kwargs={}, **user_kwargs):
         # Make sure user does not set header_start to None for a reader
@@ -210,7 +212,13 @@ class FastBasic(metaclass=core.MetaBaseReader):
         # user kwargs take precedence over default kwargs
         write_kwargs.update(self.kwargs)
         writer = cparser.FastWriter(table, **write_kwargs)
-        writer.write(output, header_output, output_types)
+        if self.encoding is None or hasattr(output, "write"):
+            writer.write(output, header_output, output_types)
+        else:
+            # Open the file only now that the table has been checked. As in
+            # cparser.FastWriter.write, newline="" avoids writing \r\r\n.
+            with open(output, "w", newline="", encoding=self.encoding) as fh:
+                writer.write(fh, header_output, output_types)
 
 
 class FastCsv(FastBasic):

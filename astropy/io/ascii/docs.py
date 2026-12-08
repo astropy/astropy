@@ -176,6 +176,15 @@ WRITE_DOCSTRING = """
         If ``overwrite=False`` (default) and the file exists, then an OSError
         is raised. This parameter is ignored when the ``output`` arg is not a
         string (e.g., a file object).
+    encoding : str or None, optional
+        Encoding of the output file. If `None` (default), the locale encoding
+        is used, as for `open`. Pass the same encoding when reading the file
+        back (``format="ecsv"`` needs an ASCII-compatible encoding without a
+        byte order mark, such as UTF-8). If given for a full HTML page, which
+        declares UTF-8, it must be a UTF-8 encoding, otherwise a `ValueError`
+        is raised; this does not apply with ``htmldict={"table_only": True}``.
+        This parameter is ignored when the ``output`` arg is not a file name
+        (e.g., a file object).
 
     """
 # Specify allowed types for core write() keyword arguments.  Each entry
@@ -198,4 +207,5 @@ WRITE_KWARG_TYPES = {
     "exclude_names": "list-like",
     "fast_writer": (bool, str),
     "overwrite": (bool),
+    "encoding": str,
 }

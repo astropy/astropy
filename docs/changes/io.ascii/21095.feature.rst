@@ -1,0 +1,5 @@
+Added an ``encoding`` argument to ``astropy.io.ascii.write()`` and
+``Table.write()`` for the ASCII formats, used when the output is a file name.
+The default is unchanged (the locale encoding). When the locale encoding is not
+UTF-8, pass ``encoding="utf-8"`` to write ECSV with non-ASCII text that
+``Table.read(..., format="ecsv")`` can read back.

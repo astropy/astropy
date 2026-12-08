@@ -230,6 +230,16 @@ details.
   to use the faster writer (described in :ref:`fast_ascii_io`) if possible.
   Specifying ``fast_writer=False`` disables this behavior.
 
+**encoding**: encoding of the output file
+  If not supplied, the locale encoding is used, as for :func:`open`. On Windows
+  this is often not UTF-8, so use ``encoding="utf-8"`` to write non-ASCII text,
+  and pass the same ``encoding`` when reading the file back (``format="ecsv"``
+  reads UTF-8 by default and needs an ASCII-compatible encoding without a byte
+  order mark). If ``encoding`` is given for a full HTML page, which declares
+  ``charset=utf-8``, it must be a UTF-8 encoding; this does not apply with
+  ``htmldict={"table_only": True}``. Ignored if ``output`` is not a file name
+  (e.g., a file-like object).
+
 .. _cds_mrt_format:
 
 Machine-Readable Table Format

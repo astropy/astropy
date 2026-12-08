@@ -8,6 +8,7 @@ ui.py:
 :Author: Tom Aldcroft (aldcroft@head.cfa.harvard.edu)
 """
 
+import codecs
 import collections
 import contextlib
 import copy
@@ -1028,6 +1029,7 @@ def write(
     fast_writer=True,
     *,
     overwrite=False,
+    encoding=None,
     **kwargs,
 ):
     # Docstring inserted below
@@ -1038,13 +1040,25 @@ def write(
         raise TypeError("write() got an unexpected keyword argument 'writer_cls'")
 
     _validate_read_write_kwargs(
-        "write", format=format, fast_writer=fast_writer, overwrite=overwrite, **kwargs
+        "write",
+        format=format,
+        fast_writer=fast_writer,
+        overwrite=overwrite,
+        encoding=encoding,
+        **kwargs,
     )
 
     if isinstance(output, (str, bytes, os.PathLike)):
         output = os.path.expanduser(output)  # noqa: PTH111
         if not overwrite and os.path.lexists(output):
             raise OSError(NOT_OVERWRITING_MSG.format(output))
+        if encoding is not None:
+            # Check the encoding now: open() would only reject an unknown or
+            # non-text encoding after creating (or truncating) the file.
+            "".encode(encoding)
+    else:
+        # Like overwrite, encoding only applies to file names.
+        encoding = None
 
     if output is None:
         output = sys.stdout
@@ -1082,7 +1096,18 @@ def write(
 
     writer_cls = _get_format_class(format)
     writer = get_writer(writer_cls=writer_cls, fast_writer=fast_writer, **kwargs)
+    if (
+        encoding is not None
+        and isinstance(writer, html.HTML)
+        and not writer.html.get("table_only", False)
+        and codecs.lookup(encoding).name not in ("utf-8", "utf-8-sig")
+    ):
+        # A full HTML page declares <meta charset="utf-8">.
+        raise ValueError(
+            f"HTML output must be UTF-8 encoded, got encoding={encoding!r}"
+        )
     if writer._format_name in core.FAST_CLASSES:
+        writer.encoding = encoding
         writer.write(table, output)
         return
 
@@ -1095,7 +1120,7 @@ def write(
         # behavior is for Python to translate \r\n (which we write because
         # of os.linesep) into \r\r\n. Specifying newline='' disables any
         # auto-translation.
-        with open(output, "w", newline="") as output:
+        with open(output, "w", newline="", encoding=encoding) as output:
             output.write(outstr)
             output.write(os.linesep)
     else:

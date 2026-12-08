@@ -1002,3 +1002,167 @@ def test_write_as_columns(fast_writer):
 
     for test_def in test_def_masked_fill_value:
         check_write_table(test_def, data, fast_writer)
+
+
+# Neither encoding is a usual locale encoding (e.g. cp1252 or UTF-8), so these
+# tests fail if ``encoding`` is ignored, whatever the locale.
+@pytest.mark.parametrize("encoding", ["utf-16", "cp437"])
+@pytest.mark.parametrize(
+    "format, fast_writer",
+    [("basic", True), ("basic", False), ("csv", True), ("ecsv", False)],
+)
+def test_write_encoding(format, fast_writer, encoding, tmp_path):
+    t = table.Table([["bår", "foo"], [1, 2]], names=["name", "x"])
+    out = StringIO()
+    ascii.write(t, out, format=format, fast_writer=fast_writer)
+    filename = tmp_path / "table.dat"
+    ascii.write(t, filename, format=format, fast_writer=fast_writer, encoding=encoding)
+    assert filename.read_bytes() == out.getvalue().encode(encoding)
+
+
+@pytest.mark.parametrize("format", ["ecsv", None])
+def test_write_encoding_roundtrip(format, tmp_path):
+    """Round-trip through Table.write/read, also with the format from the suffix."""
+    filename = tmp_path / "table.ecsv"
+    t = table.Table([["λ", "ok"], [1, 2]], names=["Δ", "x"])
+    t.write(filename, format=format, encoding="iso8859-7")
+    t2 = table.Table.read(filename, format=format, encoding="iso8859-7")
+    assert t2.colnames == ["Δ", "x"]
+    assert t2["Δ"].tolist() == ["λ", "ok"]
+
+
+def test_write_encoding_html(tmp_path):
+    filename = tmp_path / "table.html"
+    t = table.Table([["bår"]], names=["name"])
+    ascii.write(t, filename, format="html", encoding="utf-8-sig")
+    data = filename.read_bytes()
+    assert data.startswith(b"\xef\xbb\xbf")  # UTF-8 byte order mark
+    assert b'<meta charset="utf-8"/>' in data
+    assert "bår".encode() in data
+
+
+@pytest.mark.parametrize("encoding", ["latin-1", "utf-16"])
+def test_write_encoding_html_not_utf8(encoding, tmp_path):
+    """The HTML writer declares UTF-8, so other encodings are rejected."""
+    filename = tmp_path / "table.html"
+    t = table.Table([["bår"]], names=["name"])
+    with pytest.raises(ValueError, match="HTML output must be UTF-8"):
+        ascii.write(t, filename, format="html", encoding=encoding)
+    assert not filename.exists()
+
+
+@pytest.mark.parametrize(
+    "format, fast_writer, encoding",
+    [
+        ("csv", True, "no-such-codec"),
+        ("csv", False, "rot_13"),
+        ("html", False, "latin-1"),
+    ],
+)
+def test_write_encoding_ignored_for_file_object(format, fast_writer, encoding):
+    """Like ``overwrite``, ``encoding`` is ignored for file-like output."""
+    t = table.Table([["bår"], [1]], names=["name", "x"])
+    expected = StringIO()
+    ascii.write(t, expected, format=format, fast_writer=fast_writer)
+    out = StringIO()
+    ascii.write(t, out, format=format, fast_writer=fast_writer, encoding=encoding)
+    assert out.getvalue() == expected.getvalue()
+
+
+def test_write_encoding_bad_type(tmp_path):
+    t = table.Table([[1, 2]], names=["x"])
+    with pytest.raises(TypeError, match=r"write\(\) argument 'encoding' must be"):
+        ascii.write(t, tmp_path / "table.dat", encoding=1)
+
+
+@pytest.mark.parametrize("encoding", ["no-such-codec", "rot_13"])
+def test_write_encoding_invalid_keeps_existing_file(encoding, tmp_path):
+    """An invalid encoding is rejected before an existing file is truncated."""
+    filename = tmp_path / "table.csv"
+    filename.write_text("a,b\n1,2\n")
+    t = table.Table([[1, 2]], names=["x"])
+    with pytest.raises(LookupError, match=encoding):
+        ascii.write(t, filename, format="csv", overwrite=True, encoding=encoding)
+    assert filename.read_text() == "a,b\n1,2\n"
+
+
+@pytest.mark.parametrize("encoding", [None, "utf-8"])
+@pytest.mark.parametrize("fast_writer", [True, False])
+@pytest.mark.parametrize(
+    "data, kwargs",
+    [([np.zeros((2, 2))], {}), ([[1.5, 2.5]], {"formats": {"x": "%q"}})],
+    ids=["ndim", "formats"],
+)
+def test_write_encoding_error_keeps_existing_file(
+    data, kwargs, fast_writer, encoding, tmp_path
+):
+    """A table rejected by the writer (bad shape or format) leaves an existing
+    file unchanged."""
+    filename = tmp_path / "table.csv"
+    filename.write_text("a,b\n1,2\n")
+    t = table.Table(data, names=["x"])
+    with pytest.raises(ValueError):
+        ascii.write(
+            t,
+            filename,
+            format="csv",
+            fast_writer=fast_writer,
+            overwrite=True,
+            encoding=encoding,
+            **kwargs,
+        )
+    assert filename.read_text() == "a,b\n1,2\n"
+
+
+@pytest.fixture
+def cp1252_locale(monkeypatch):
+    """Make the Python writers in ``ascii.write`` open files as if the locale
+    encoding were cp1252.
+
+    Patching ``locale`` would not do: ``open`` looks up the locale encoding in C.
+    """
+    from astropy.io.ascii import ui
+
+    def open_cp1252(file, mode="r", *args, encoding=None, **kwargs):
+        return open(file, mode, *args, encoding=encoding or "cp1252", **kwargs)
+
+    monkeypatch.setattr(ui, "open", open_cp1252, raising=False)
+
+
+@pytest.mark.usefixtures("cp1252_locale")
+@pytest.mark.parametrize("reader", ["ecsv", "ascii.ecsv"])
+@pytest.mark.parametrize("writer", ["ecsv", "ascii.ecsv"])
+def test_write_encoding_utf8_ecsv_readers(writer, reader, tmp_path):
+    """With a cp1252 locale, ``encoding="utf-8"`` writes ECSV that both readers
+    read back, including text that cp1252 cannot encode."""
+    filename = tmp_path / "table.ecsv"
+    t = table.Table([["café", "Δ"]], names=["name"])
+    t.write(filename, format=writer, encoding="utf-8")
+    assert "café".encode() in filename.read_bytes()
+    # the legacy reader decodes with the locale encoding unless given one
+    kwargs = {"encoding": "utf-8"} if reader == "ascii.ecsv" else {}
+    t2 = table.Table.read(filename, format=reader, **kwargs)
+    assert t2["name"].tolist() == ["café", "Δ"]
+
+
+@pytest.mark.usefixtures("cp1252_locale")
+def test_write_encoding_utf8_html(tmp_path):
+    """With a cp1252 locale, ``encoding="utf-8"`` makes the HTML match its charset."""
+    filename = tmp_path / "table.html"
+    t = table.Table([["café", "Δ"]], names=["name"])
+    ascii.write(t, filename, format="html", encoding="utf-8")
+    data = filename.read_bytes()
+    assert b'<meta charset="utf-8"/>' in data
+    assert "café".encode() in data
+    assert "Δ".encode() in data
+
+
+def test_write_encoding_html_table_only(tmp_path):
+    """A ``table_only`` fragment declares no charset, so any encoding is allowed."""
+    filename = tmp_path / "table.html"
+    t = table.Table([["bår"]], names=["name"])
+    htmldict = {"table_only": True}
+    out = StringIO()
+    ascii.write(t, out, format="html", htmldict=htmldict)
+    ascii.write(t, filename, format="html", htmldict=htmldict, encoding="latin-1")
+    assert filename.read_bytes() == out.getvalue().encode("latin-1")
