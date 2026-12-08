@@ -592,6 +592,72 @@ def test_write_no_multicols():
     assert html.HTML({"multicol": False}).write(table)[0].strip() == expected.strip()
 
 
+def test_write_table_only():
+    """
+    Test that the table_only option writes just the <table> element (#21066).
+    """
+    table = Table([[1, 2], ["a", "b"]], names=("C1", "C2"))
+    expected = """\
+<table class="cls" id="mytable">
+ <thead>
+  <tr>
+   <th>C1</th>
+   <th>C2</th>
+  </tr>
+ </thead>
+ <tr>
+  <td>1</td>
+  <td>a</td>
+ </tr>
+ <tr>
+  <td>2</td>
+  <td>b</td>
+ </tr>
+</table>
+"""
+    htmldict = {"table_only": True, "table_id": "mytable", "table_class": "cls"}
+    out = StringIO()
+    table.write(out, format="ascii.html", htmldict=htmldict)
+    assert out.getvalue().strip() == expected.strip()
+
+    # The table element is identical to the one embedded in the full page
+    full = StringIO()
+    htmldict["table_only"] = False
+    table.write(full, format="ascii.html", htmldict=htmldict)
+    full_lines = [line.strip() for line in full.getvalue().splitlines()]
+    i0 = full_lines.index('<table class="cls" id="mytable">')
+    i1 = full_lines.index("</table>")
+    assert full_lines[i0 : i1 + 1] == [
+        line.strip() for line in out.getvalue().strip().splitlines()
+    ]
+
+
+@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
+def test_write_table_only_roundtrip():
+    table = Table([[1, 2], ["a", "b"]], names=("C1", "C2"))
+    out = StringIO()
+    table.write(out, format="ascii.html", htmldict={"table_only": True})
+    table2 = Table.read(out.getvalue(), format="ascii.html")
+    assert np.all(table2 == table)
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("css", "table { color: red }"),
+        ("cssfiles", ["a.css"]),
+        ("jsfiles", ["a.js"]),
+        ("js", "var x = 1;"),
+    ],
+)
+def test_write_table_only_page_keys_error(key, value):
+    table = Table([[1, 2]], names=["a"])
+    with pytest.raises(ValueError, match=f"htmldict keys \\['{key}'\\] cannot"):
+        table.write(
+            StringIO(), format="ascii.html", htmldict={"table_only": True, key: value}
+        )
+
+
 @pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
 def test_multicolumn_read():
     """

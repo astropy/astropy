@@ -319,6 +319,13 @@ class HTML(core.BaseReader):
 
         * table_class : css class for the table
 
+        * table_only : write only the ``<table>`` element
+            If true, the writer outputs just the ``<table>...</table>`` element
+            instead of a complete HTML page, so that the table can be inserted
+            into an existing page. This cannot be combined with ``css``,
+            ``cssfiles``, ``jsfiles`` or ``js``, which belong to the enclosing
+            page. Default is false.
+
     """
 
     _format_name = "html"
@@ -447,6 +454,19 @@ class HTML(core.BaseReader):
 
         # Use XMLWriter to output HTML to lines
         w = writer.XMLWriter(ListWriter(lines))
+
+        if self.html.get("table_only", False):
+            page_keys = [
+                key for key in ("css", "cssfiles", "jsfiles", "js") if key in self.html
+            ]
+            if page_keys:
+                raise ValueError(
+                    f"htmldict keys {page_keys} cannot be used with table_only=True "
+                    "since they apply to the enclosing HTML page"
+                )
+            self._write_table_element(w, cols, cols_escaped, raw_html_clean_kwargs)
+            # Fixes XMLWriter's insertion of unwanted line breaks
+            return ["".join(lines)]
 
         with w.tag("html"):
             with w.tag("head"):
