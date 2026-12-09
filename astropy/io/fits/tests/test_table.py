@@ -2037,6 +2037,26 @@ class TestTableFunctions(FitsTestCase):
             tbhdu.data.field("flag")[1] == np.array([False, True], dtype=bool)
         ).all()
 
+    def test_int8_table_column_roundtrip(self, tmp_path):
+        values = np.array([0, 1, 1], dtype=np.int8)
+        path = tmp_path / "int8.fits"
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            Table({"flag": values}).write(path)
+
+        assert not caught
+        np.testing.assert_array_equal(Table.read(path)["flag"], [False, True, True])
+
+    def test_int8_table_column_warns_for_non_boolean_values(self, tmp_path):
+        values = np.array([1, 2, 3], dtype=np.int8)
+        path = tmp_path / "int8.fits"
+
+        with pytest.warns(AstropyDeprecationWarning, match="FITS logical"):
+            Table({"flag": values}).write(path)
+
+        np.testing.assert_array_equal(Table.read(path)["flag"], [True, True, True])
+
     def test_fits_rec_column_access(self):
         tbdata = fits.getdata(self.data("table.fits"))
         assert (tbdata.V_mag == tbdata.field("V_mag")).all()

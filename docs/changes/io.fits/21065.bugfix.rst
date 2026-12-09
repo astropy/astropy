@@ -1,0 +1,3 @@
+Preserve validation of user-provided ``int8`` table columns when writing FITS files.
+Values of 0 and 1 are accepted, and other integer values emit the documented
+deprecation warning instead of being mistaken for raw FITS logical bytes.

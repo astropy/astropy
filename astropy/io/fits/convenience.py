@@ -490,7 +490,7 @@ def table_to_hdu(table, character_as_bytes=False, name=None):
         The FITS binary table HDU.
     """
     # Avoid circular imports
-    from .column import python_to_tdisp
+    from .column import _AstropyTableArray, python_to_tdisp
     from .connect import REMOVE_KEYWORDS, is_column_keyword
 
     # Header to store Time related metadata
@@ -546,7 +546,9 @@ def table_to_hdu(table, character_as_bytes=False, name=None):
         # TODO: it might be better to construct the FITS table directly from
         # the Table columns, rather than go via a structured array.
         table_hdu = BinTableHDU.from_columns(
-            tarray.filled(), header=hdr, character_as_bytes=character_as_bytes
+            tarray.filled().view(_AstropyTableArray),
+            header=hdr,
+            character_as_bytes=character_as_bytes,
         )
         for col in table_hdu.columns:
             # Binary FITS tables support TNULL *only* for integer data columns
@@ -561,7 +563,9 @@ def table_to_hdu(table, character_as_bytes=False, name=None):
                 col.null = fill_value.astype(int)
     else:
         table_hdu = BinTableHDU.from_columns(
-            tarray, header=hdr, character_as_bytes=character_as_bytes
+            tarray.view(_AstropyTableArray),
+            header=hdr,
+            character_as_bytes=character_as_bytes,
         )
 
     if name is not None:

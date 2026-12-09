@@ -1472,6 +1472,10 @@ class Column(NotifierMixin):
                 return _convert_array(array, dtype)
 
 
+class _AstropyTableArray(np.recarray):
+    """Marker for structured arrays created by ``table_to_hdu``."""
+
+
 class ColDefs(NotifierMixin):
     """
     Column definitions class.
@@ -1629,12 +1633,18 @@ class ColDefs(NotifierMixin):
             # it as ``|S1`` so the Column constructor's byte-value
             # validation runs on the actual on-disk bytes
             # (b'T'/b'F'/b'\x00') instead of firing the integer 0/1
-            # deprecation warning. ``b1`` (numpy bool) fields are
+            # deprecation warning. ``table_to_hdu`` marks its arrays so
+            # user-provided int8 values are validated as integers.
+            # ``b1`` (numpy bool) fields are
             # left as-is and pass the bool branch of the validator.
             # ``getattr(...) == "L"`` avoids the format object's
             # ``__eq__`` which would try to reparse "L" through the
             # ASCII format constructor for ASCII tables.
-            if getattr(format, "format", None) == "L" and col_array.dtype == np.int8:
+            if (
+                not isinstance(array, _AstropyTableArray)
+                and getattr(format, "format", None) == "L"
+                and col_array.dtype == np.int8
+            ):
                 col_array = col_array.view("S1")
             c = Column(
                 name=cname,
