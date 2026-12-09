@@ -361,6 +361,19 @@ class HTML(core.BaseReader):
     def _write_table_element(self, w, cols, cols_escaped, raw_html_clean_kwargs):
         """
         Write the ``<table>`` element, including header and data rows, using ``w``.
+
+        Parameters
+        ----------
+        w : `~astropy.utils.xml.writer.XMLWriter`
+            Writer that receives the ``<table>`` element. It can be nested inside
+            other open tags such as ``<body>``.
+        cols : list
+            Table columns to write, in output order.
+        cols_escaped : list of bool
+            One entry per column in ``cols``: `True` to escape the column values
+            as XML, `False` to clean them as raw HTML with ``bleach.clean()``.
+        raw_html_clean_kwargs : dict
+            Keyword arguments passed to ``bleach.clean()`` for raw HTML columns.
         """
         if isinstance(self.html["table_id"], str):
             html_table_id = self.html["table_id"]
