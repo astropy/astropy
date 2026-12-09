@@ -9,6 +9,27 @@ from astropy.utils.exceptions import AstropyDeprecationWarning
 _VALID_LOGICAL_BYTES = (ord("T"), ord("F"), 0)
 
 
+def _is_logical_wire_format(arr):
+    """Return True if an ``int8`` array holds FITS logical wire-format bytes.
+
+    A logical ('L') column is stored on disk as ord('T'), ord('F') or 0.
+    An ``int8`` field holding only those values is the storage of such a
+    column, which reaches ``ColDefs._init_from_array`` both as a
+    ``FITS_rec`` and as a plain ndarray view of one. Any other value can
+    only be user input, where the integer 0/1 rule applies.
+    """
+    if arr.size == 0:
+        return False
+    view = arr.view(np.uint8)
+    return bool(
+        (
+            (view == _VALID_LOGICAL_BYTES[0])
+            | (view == _VALID_LOGICAL_BYTES[1])
+            | (view == _VALID_LOGICAL_BYTES[2])
+        ).all()
+    )
+
+
 def _validate_logical_input(row):
     """Validate user input for a FITS logical column.
 

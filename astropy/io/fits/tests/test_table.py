@@ -3017,6 +3017,59 @@ class TestTableFunctions(FitsTestCase):
                 with pytest.raises(ValueError, match="only b'T', b'F'"):
                     hdul.writeto(tmp_path / f"bad_{bad}.fits")
 
+    def test_int8_table_column_zero_one_round_trip(self, tmp_path):
+        """An ``int8`` table column holds user integer values, not the
+        on-disk ``b'T'``/``b'F'``/``b'\\x00'`` wire format. Values that
+        are all 0 or 1 map unambiguously to False/True, so they are
+        accepted without a warning and keep their values.
+        """
+        path = tmp_path / "int8_zero_one.fits"
+        t = Table({"flag": np.array([0, 1, 1], dtype=np.int8)})
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            t.write(path)
+
+        t2 = Table.read(path)
+        assert t2["flag"].dtype == bool
+        assert list(t2["flag"]) == [False, True, True]
+
+    def test_int8_table_column_other_values_warn(self, tmp_path):
+        """``int8`` values other than 0/1 are ambiguous for a logical
+        column, so they take the deprecation path rather than being
+        rejected as out-of-spec wire-format bytes.
+        """
+        path = tmp_path / "int8_other.fits"
+        t = Table({"flag": np.array([1, 2, 3], dtype=np.int8)})
+        with pytest.warns(AstropyDeprecationWarning, match="logical"):
+            t.write(path)
+
+        t2 = Table.read(path)
+        assert list(t2["flag"]) == [True, True, True]
+
+    def test_bin_table_hdu_from_i1_structured_array(self):
+        """A structured array with an ``i1`` field is user input and must
+        not be read as logical wire-format bytes.
+        """
+        arr = np.array([(0,), (1,)], dtype=[("flag", "i1")])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            hdu = fits.BinTableHDU(arr)
+
+        assert list(hdu.data["flag"]) == [False, True]
+
+    def test_logical_wire_format_round_trip_preserved(self, tmp_path):
+        """Re-writing a table read back from a file keeps going through
+        the wire-format path, where ``int8`` does carry b'T'/b'F' bytes.
+        """
+        path = tmp_path / "wire.fits"
+        fits.BinTableHDU.from_columns(
+            [fits.Column(name="flag", format="L", array=[True, False, True])]
+        ).writeto(path)
+
+        with fits.open(path) as hdul:
+            hdu2 = fits.BinTableHDU.from_columns(hdul[1].data)
+            assert list(hdu2.data["flag"]) == [True, False, True]
+
     def test_missing_tnull(self):
         """Regression test for https://aeon.stsci.edu/ssb/trac/pyfits/ticket/197"""
 

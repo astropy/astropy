@@ -1,0 +1,5 @@
+Writing a table with an ``int8`` column to FITS no longer raises
+``ValueError``. ``int8`` column input is treated as integer values again,
+where values that are all 0 or 1 map to ``False``/``True`` and other values
+take the deprecation path, instead of being validated as raw ``|S1``
+logical wire-format bytes.

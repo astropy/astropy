@@ -18,7 +18,7 @@ from astropy.utils import lazyproperty
 from astropy.utils.compat import chararray, get_chararray
 from astropy.utils.exceptions import AstropyUserWarning
 
-from ._logical_helpers import _validate_logical_input
+from ._logical_helpers import _is_logical_wire_format, _validate_logical_input
 from .card import CARD_LENGTH, Card
 from .util import NotifierMixin, _convert_array, _is_int, cmp, encode_ascii
 from .verify import VerifyError, VerifyWarning
@@ -1624,17 +1624,23 @@ class ColDefs(NotifierMixin):
                     bzero = np.uint64(2**63)
 
             col_array = array.view(np.ndarray)[cname]
-            # When a logical ('L') column's recarray field arrives as
-            # ``int8`` storage (e.g. from reading a FITS file), view
-            # it as ``|S1`` so the Column constructor's byte-value
-            # validation runs on the actual on-disk bytes
-            # (b'T'/b'F'/b'\x00') instead of firing the integer 0/1
-            # deprecation warning. ``b1`` (numpy bool) fields are
+            # An ``int8`` field for a logical ('L') column is the
+            # on-disk storage of that column when every value is a
+            # logical wire byte (b'T'/b'F'/b'\x00'); view it as ``|S1``
+            # so it is handled as those bytes rather than as integer
+            # values. This storage arrives both as a ``FITS_rec`` and as
+            # a plain ndarray view of one. Any other value can only be
+            # user input, which takes the integer 0/1 rule in
+            # ``_validate_logical_input``. ``b1`` (numpy bool) fields are
             # left as-is and pass the bool branch of the validator.
             # ``getattr(...) == "L"`` avoids the format object's
             # ``__eq__`` which would try to reparse "L" through the
             # ASCII format constructor for ASCII tables.
-            if getattr(format, "format", None) == "L" and col_array.dtype == np.int8:
+            if (
+                getattr(format, "format", None) == "L"
+                and col_array.dtype == np.int8
+                and _is_logical_wire_format(col_array)
+            ):
                 col_array = col_array.view("S1")
             c = Column(
                 name=cname,
