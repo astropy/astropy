@@ -1150,6 +1150,27 @@ def test_directional_offset_by():
     assert 59.9 < sc2.dec.degree < 60.0
 
 
+@pytest.mark.parametrize("dec", [90, -90])
+def test_directional_offset_by_beyond_opposite_pole(dec):
+    """Regression test for #21063.
+
+    From a pole, an offset that passes the opposite pole continues on the
+    opposite meridian, as it does from a point just off the pole.
+    """
+    start = SkyCoord(37 * u.deg, dec * u.deg)
+    # A 270 deg offset ends where a 90 deg offset the other way does.
+    sc2 = start.directional_offset_by(45 * u.deg, 270 * u.deg)
+    sc2a = start.directional_offset_by(225 * u.deg, 90 * u.deg)
+    assert sc2.separation(sc2a).arcsec < 1e-6
+
+    near = SkyCoord(37 * u.deg, (dec - np.sign(dec) * 1e-6) * u.deg)
+    posang = np.arange(0, 360, 45) * u.deg
+    for sep in [-90, 90, 200, 270, 630] * u.deg:
+        sc2 = start.directional_offset_by(posang, sep)
+        sc2a = near.directional_offset_by(posang, sep)
+        assert np.max(sc2.separation(sc2a).arcsec) < 0.01
+
+
 def test_table_to_coord():
     """
     Checks "end-to-end" use of `Table` with `SkyCoord` - the `Quantity`
