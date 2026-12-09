@@ -374,10 +374,8 @@ class HTML(core.BaseReader):
         raw_html_clean_kwargs : dict
             Keyword arguments passed to ``bleach.clean()`` for raw HTML columns.
         """
-        if isinstance(self.html["table_id"], str):
-            html_table_id = self.html["table_id"]
-        else:
-            html_table_id = None
+        table_id = self.html["table_id"]
+        html_table_id = table_id if isinstance(table_id, str) else None
         if "table_class" in self.html:
             html_table_class = self.html["table_class"]
             attrib = {"class": html_table_class}
