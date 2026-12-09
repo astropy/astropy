@@ -322,9 +322,8 @@ class HTML(core.BaseReader):
         * table_only : write only the ``<table>`` element
             If true, the writer outputs just the ``<table>...</table>`` element
             instead of a complete HTML page, so that the table can be inserted
-            into an existing page. This cannot be combined with ``css``,
-            ``cssfiles``, ``jsfiles`` or ``js``, which belong to the enclosing
-            page. Default is false.
+            into an existing page. The page-level options ``css``,
+            ``cssfiles``, ``jsfiles`` and ``js`` are ignored. Default is false.
 
     """
 
@@ -469,14 +468,7 @@ class HTML(core.BaseReader):
         w = writer.XMLWriter(ListWriter(lines))
 
         if self.html.get("table_only", False):
-            page_keys = [
-                key for key in ("css", "cssfiles", "jsfiles", "js") if key in self.html
-            ]
-            if page_keys:
-                raise ValueError(
-                    f"htmldict keys {page_keys} cannot be used with table_only=True "
-                    "since they apply to the enclosing HTML page"
-                )
+            # Page-level options (css, cssfiles, jsfiles, js) are ignored here
             self._write_table_element(w, cols, cols_escaped, raw_html_clean_kwargs)
             # Fixes XMLWriter's insertion of unwanted line breaks
             return ["".join(lines)]

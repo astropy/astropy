@@ -641,23 +641,6 @@ def test_write_table_only_roundtrip():
     assert np.all(table2 == table)
 
 
-@pytest.mark.parametrize(
-    "key, value",
-    [
-        ("css", "table { color: red }"),
-        ("cssfiles", ["a.css"]),
-        ("jsfiles", ["a.js"]),
-        ("js", "var x = 1;"),
-    ],
-)
-def test_write_table_only_page_keys_error(key, value):
-    table = Table([[1, 2]], names=["a"])
-    with pytest.raises(ValueError, match=f"htmldict keys \\['{key}'\\] cannot"):
-        table.write(
-            StringIO(), format="ascii.html", htmldict={"table_only": True, key: value}
-        )
-
-
 @pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
 def test_multicolumn_read():
     """
