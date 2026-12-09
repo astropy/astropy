@@ -1,0 +1,1 @@
+Removed deprecated ``astropy.io.misc.pickle_helpers`` module that provided ``fnpickle()`` and ``fnunpickle()``. Use pickle from standard library, if you must.
