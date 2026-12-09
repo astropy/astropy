@@ -1,0 +1,4 @@
+The HTML writer now accepts a ``table_only`` key in ``htmldict``. When it is
+true, only the ``<table>`` element is written instead of a complete HTML page,
+so the output can be inserted into an existing page, for example with
+``t.write(buffer, format="ascii.html", htmldict={"table_only": True})``.

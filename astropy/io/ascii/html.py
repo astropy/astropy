@@ -319,6 +319,12 @@ class HTML(core.BaseReader):
 
         * table_class : css class for the table
 
+        * table_only : write only the ``<table>`` element
+            If true, the writer outputs just the ``<table>...</table>`` element
+            instead of a complete HTML page, so that the table can be inserted
+            into an existing page. The page-level options ``css``,
+            ``cssfiles``, ``jsfiles`` and ``js`` are ignored. Default is false.
+
     """
 
     _format_name = "html"
@@ -350,6 +356,82 @@ class HTML(core.BaseReader):
         """
         self.outputter = HTMLOutputter()
         return super().read(table)
+
+    def _write_table_element(self, w, cols, cols_escaped, raw_html_clean_kwargs):
+        """
+        Write the ``<table>`` element, including header and data rows, using ``w``.
+
+        Parameters
+        ----------
+        w : `~astropy.utils.xml.writer.XMLWriter`
+            Writer that receives the ``<table>`` element. It can be nested inside
+            other open tags such as ``<body>``.
+        cols : list
+            Table columns to write, in output order.
+        cols_escaped : list of bool
+            One entry per column in ``cols``: `True` to escape the column values
+            as XML, `False` to clean them as raw HTML with ``bleach.clean()``.
+        raw_html_clean_kwargs : dict
+            Keyword arguments passed to ``bleach.clean()`` for raw HTML columns.
+        """
+        table_id = self.html["table_id"]
+        html_table_id = table_id if isinstance(table_id, str) else None
+        if "table_class" in self.html:
+            html_table_class = self.html["table_class"]
+            attrib = {"class": html_table_class}
+        else:
+            attrib = {}
+        with w.tag("table", id=html_table_id, attrib=attrib):
+            with w.tag("thead"):
+                with w.tag("tr"):
+                    for col in cols:
+                        if len(col.shape) > 1 and self.html["multicol"]:
+                            # Set colspan attribute for multicolumns
+                            w.start("th", colspan=col.shape[1])
+                        else:
+                            w.start("th")
+                        w.data(col.info.name.strip())
+                        w.end(indent=False)
+                col_str_iters = []
+                new_cols_escaped = []
+
+                # Make a container to hold any new_col objects created
+                # below for multicolumn elements.  This is purely to
+                # maintain a reference for these objects during
+                # subsequent iteration to format column values.  This
+                # requires that the weakref info._parent be maintained.
+                new_cols = []
+
+                for col, col_escaped in zip(cols, cols_escaped):
+                    if len(col.shape) > 1 and self.html["multicol"]:
+                        span = col.shape[1]
+                        for i in range(span):
+                            # Split up multicolumns into separate columns
+                            new_col = Column([el[i] for el in col])
+
+                            new_col_iter_str_vals = self.fill_values(
+                                col, new_col.info.iter_str_vals()
+                            )
+                            col_str_iters.append(new_col_iter_str_vals)
+                            new_cols_escaped.append(col_escaped)
+                            new_cols.append(new_col)
+                    else:
+                        col_iter_str_vals = self.fill_values(
+                            col, col.info.iter_str_vals()
+                        )
+                        col_str_iters.append(col_iter_str_vals)
+
+                        new_cols_escaped.append(col_escaped)
+
+            for row in zip(*col_str_iters):
+                with w.tag("tr"):
+                    for el, col_escaped in zip(row, new_cols_escaped):
+                        # Potentially disable HTML escaping for column
+                        method = "escape_xml" if col_escaped else "bleach_clean"
+                        with w.xml_cleaning_method(method, **raw_html_clean_kwargs):
+                            w.start("td")
+                            w.data(el.strip())
+                            w.end(indent=False)
 
     def write(self, table):
         """
@@ -383,6 +465,12 @@ class HTML(core.BaseReader):
         # Use XMLWriter to output HTML to lines
         w = writer.XMLWriter(ListWriter(lines))
 
+        if self.html.get("table_only", False):
+            # Page-level options (css, cssfiles, jsfiles, js) are ignored here
+            self._write_table_element(w, cols, cols_escaped, raw_html_clean_kwargs)
+            # Fixes XMLWriter's insertion of unwanted line breaks
+            return ["".join(lines)]
+
         with w.tag("html"):
             with w.tag("head"):
                 # Declare encoding and set CSS style for table
@@ -415,68 +503,7 @@ class HTML(core.BaseReader):
                     with w.xml_cleaning_method("none"):
                         with w.tag("script"):
                             w.data(self.html["js"])
-                if isinstance(self.html["table_id"], str):
-                    html_table_id = self.html["table_id"]
-                else:
-                    html_table_id = None
-                if "table_class" in self.html:
-                    html_table_class = self.html["table_class"]
-                    attrib = {"class": html_table_class}
-                else:
-                    attrib = {}
-                with w.tag("table", id=html_table_id, attrib=attrib):
-                    with w.tag("thead"):
-                        with w.tag("tr"):
-                            for col in cols:
-                                if len(col.shape) > 1 and self.html["multicol"]:
-                                    # Set colspan attribute for multicolumns
-                                    w.start("th", colspan=col.shape[1])
-                                else:
-                                    w.start("th")
-                                w.data(col.info.name.strip())
-                                w.end(indent=False)
-                        col_str_iters = []
-                        new_cols_escaped = []
-
-                        # Make a container to hold any new_col objects created
-                        # below for multicolumn elements.  This is purely to
-                        # maintain a reference for these objects during
-                        # subsequent iteration to format column values.  This
-                        # requires that the weakref info._parent be maintained.
-                        new_cols = []
-
-                        for col, col_escaped in zip(cols, cols_escaped):
-                            if len(col.shape) > 1 and self.html["multicol"]:
-                                span = col.shape[1]
-                                for i in range(span):
-                                    # Split up multicolumns into separate columns
-                                    new_col = Column([el[i] for el in col])
-
-                                    new_col_iter_str_vals = self.fill_values(
-                                        col, new_col.info.iter_str_vals()
-                                    )
-                                    col_str_iters.append(new_col_iter_str_vals)
-                                    new_cols_escaped.append(col_escaped)
-                                    new_cols.append(new_col)
-                            else:
-                                col_iter_str_vals = self.fill_values(
-                                    col, col.info.iter_str_vals()
-                                )
-                                col_str_iters.append(col_iter_str_vals)
-
-                                new_cols_escaped.append(col_escaped)
-
-                    for row in zip(*col_str_iters):
-                        with w.tag("tr"):
-                            for el, col_escaped in zip(row, new_cols_escaped):
-                                # Potentially disable HTML escaping for column
-                                method = "escape_xml" if col_escaped else "bleach_clean"
-                                with w.xml_cleaning_method(
-                                    method, **raw_html_clean_kwargs
-                                ):
-                                    w.start("td")
-                                    w.data(el.strip())
-                                    w.end(indent=False)
+                self._write_table_element(w, cols, cols_escaped, raw_html_clean_kwargs)
 
         # Fixes XMLWriter's insertion of unwanted line breaks
         return ["".join(lines)]

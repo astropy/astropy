@@ -13,7 +13,7 @@ the 8.01 release.
 In particular, this release includes:
 
 * :ref:`whatsnew-9.0-scipy-special-quantity`
-*
+* :ref:`whatsnew-9.0-html-table-only`
 *
 
 In addition to these major changes, Astropy v9.0 includes a large number of
@@ -39,6 +39,18 @@ semantics: angle-accepting functions (such as ``cosdg``, ``cosm1`` and
 ``ellipkinc``) correctly handle angle quantities, arithmetic-like functions
 (such as ``agm``) preserve units, and the majority enforce dimensionless
 inputs and outputs.
+
+.. _whatsnew-9.0-html-table-only:
+
+Write a table as a bare HTML ``<table>`` element
+================================================
+
+The HTML writer normally produces a complete HTML page. It can now write just
+the ``<table>`` element instead, ready to insert into an existing web page::
+
+    >>> t.write("table.html", format="ascii.html", htmldict={"table_only": True})  # doctest: +SKIP
+
+For more information see :class:`~astropy.io.ascii.HTML`.
 
 Full change log
 ===============
