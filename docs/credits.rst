@@ -34,6 +34,7 @@ Core Package Contributors
 * Alex Hagen
 * Alex Rudy
 * Alexander Bakanov
+* Alexander Craig
 * Alexander Hu
 * Alexandre Beelen
 * Alexandre R\. Bomfim Junior
@@ -288,6 +289,7 @@ Core Package Contributors
 * John Parejko
 * Johnny Greco
 * johnny1up
+* jomigmonte
 * Jon Carifio
 * Jonas Große Sundrup
 * Jonas Kemmer
@@ -564,6 +566,7 @@ Core Package Contributors
 * Shantanu Srivastava
 * Sharath Ramkumar
 * Shilpi Jain
+* ShinoKana
 * Shivan Sornarajah
 * Shivansh Mishra
 * Shreeharsh Shinde
