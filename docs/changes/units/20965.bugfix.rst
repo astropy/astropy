@@ -1,0 +1,2 @@
+Corrected the definitions of ``imperial.lbf`` and ``imperial.hp`` to use the
+standard gravitational acceleration and mechanical horsepower.

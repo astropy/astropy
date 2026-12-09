@@ -173,6 +173,11 @@ def test_units_conversion():
     assert_allclose(u.spat.to(u.sr), 12.56637061435917)
 
 
+def test_imperial_force_and_power_definitions():
+    assert_allclose(imperial.lbf.to(u.N), 4.4482216152605, rtol=1e-15, atol=0)
+    assert_allclose(imperial.hp.to(u.W), 745.69987158227, rtol=1e-15, atol=0)
+
+
 def test_decompose():
     assert u.Ry == u.Ry.decompose()
 
