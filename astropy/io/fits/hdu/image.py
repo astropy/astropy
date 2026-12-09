@@ -12,7 +12,7 @@ from astropy.io.fits.util import (
     _is_pseudo_integer,
     _pseudo_zero,
 )
-from astropy.io.fits.verify import VerifyWarning
+from astropy.io.fits.verify import VerifyError, VerifyWarning
 from astropy.utils import lazyproperty
 from astropy.utils.compat.dask import _is_dask_array
 
@@ -139,10 +139,9 @@ class _ImageBaseHDU(_ValidHDU):
         # Keep track of whether BZERO/BSCALE were set from the header so that
         # values for self._orig_bzero and self._orig_bscale can be set
         # properly, if necessary, once the data has been set.
-        bzero_in_header = "BZERO" in self._header
-        bscale_in_header = "BSCALE" in self._header
-        self._bzero = self._header.get("BZERO", 0)
-        self._bscale = self._header.get("BSCALE", 1)
+        self._unparsable_scale_keywords = []
+        bzero_in_header, self._bzero = self._read_scale_keyword("BZERO", 0)
+        bscale_in_header, self._bscale = self._read_scale_keyword("BSCALE", 1)
 
         # Save off other important values from the header needed to interpret
         # the image data
@@ -157,11 +156,14 @@ class _ImageBaseHDU(_ValidHDU):
         self._bitpix = self._header.get("BITPIX")
         self._gcount = self._header.get("GCOUNT", 1)
         self._pcount = self._header.get("PCOUNT", 0)
-        self._blank = None if ignore_blank else self._header.get("BLANK")
+        _, blank = self._read_scale_keyword("BLANK", None)
+        if ignore_blank and "BLANK" in self._unparsable_scale_keywords:
+            self._unparsable_scale_keywords.remove("BLANK")
+        self._blank = None if ignore_blank else blank
         self._verify_blank()
 
         self._orig_bitpix = self._bitpix
-        self._orig_blank = self._header.get("BLANK")
+        self._orig_blank = blank
 
         # These get set again below, but need to be set to sensible defaults
         # here.
@@ -210,6 +212,20 @@ class _ImageBaseHDU(_ValidHDU):
             self._orig_bzero = self._bzero
         if not bscale_in_header:
             self._orig_bscale = self._bscale
+
+    def _read_scale_keyword(self, keyword, default):
+        """
+        Return whether ``keyword`` is in the header, and its value.
+
+        If the card's value cannot be parsed, return ``default`` and record the
+        keyword, so that the HDU and those after it can still be read and only
+        scaling the data fails.
+        """
+        try:
+            return keyword in self._header, self._header.get(keyword, default)
+        except VerifyError:
+            self._unparsable_scale_keywords.append(keyword)
+            return True, default
 
     @classmethod
     def match_header(cls, header):
@@ -419,7 +435,12 @@ class _ImageBaseHDU(_ValidHDU):
             self._header.remove(f"NAXIS{idx}", ignore_missing=True)
 
         if "BLANK" in self._header:
-            self._blank = self._header["BLANK"]
+            try:
+                self._blank = self._header["BLANK"]
+            except VerifyError:
+                # Keep self._blank. An unparsable BLANK read with the HDU is
+                # reported when the data is scaled, and verify can fix the card.
+                pass
 
         # Add BSCALE/BZERO to header if data is unsigned int.
         self._update_pseudo_int_scale_keywords()
@@ -812,22 +833,36 @@ class _ImageBaseHDU(_ValidHDU):
 
         return self._scale_data(raw_data)
 
+    def _check_scale_keywords(self):
+        """Raise VerifyError if a BZERO, BSCALE or BLANK card could not be parsed."""
+        if not self._unparsable_scale_keywords:
+            return
+        keyword = self._unparsable_scale_keywords[0]
+        if keyword == "BLANK":
+            advice = "ignore_blank=True to read the data without BLANK"
+        else:
+            advice = "do_not_scale_image_data=True to read the unscaled data"
+        raise VerifyError(
+            f"Unparsable card ({keyword}), so the data cannot be scaled. "
+            f"Open the file with {advice}."
+        )
+
     def _scale_data(self, raw_data):
-        if self._do_not_scale_image_data or (
-            self._orig_bzero == 0 and self._orig_bscale == 1 and self._blank is None
-        ):
+        if self._do_not_scale_image_data:
+            return raw_data
+
+        self._check_scale_keywords()
+
+        if self._orig_bzero == 0 and self._orig_bscale == 1 and self._blank is None:
             # No further conversion of the data is necessary
             return raw_data
 
-        try:
-            if self._file.strict_memmap:
-                raise ValueError(
-                    "Cannot load a memory-mapped image: "
-                    "BZERO/BSCALE/BLANK header keywords present. "
-                    "Set memmap=False."
-                )
-        except AttributeError:  # strict_memmap not set
-            pass
+        if getattr(self._file, "strict_memmap", False):
+            raise ValueError(
+                "Cannot load a memory-mapped image: "
+                "BZERO/BSCALE/BLANK header keywords present. "
+                "Set memmap=False."
+            )
 
         # In these cases, we end up with floating-point arrays and have to
         # apply bscale and bzero. We may have to handle BLANK and convert
@@ -874,16 +909,11 @@ class _ImageBaseHDU(_ValidHDU):
                     data = np.array(data, dtype=new_dtype)
 
         else:  # floating point cases
-            if self._file is not None and self._file.memmap:
+            memmapped = self._file is not None and self._file.memmap
+            if memmapped or not raw_data.flags.writeable:
                 data = raw_data.copy()
-            elif not raw_data.flags.writeable:
-                # create a writeable copy if needed
-                data = raw_data.copy()
-            # if not memmap, use the space already in memory
             else:
                 data = raw_data
-
-        del raw_data
 
         if not is_uint:
             if self._orig_bscale != 1:
