@@ -512,7 +512,29 @@ class ColumnInfo(BaseColumnInfo):
             cols, metadata_conflicts, name, ("meta", "unit", "format", "description")
         )
 
-        return self._parent_cls(length=length, **attrs)
+        out = self._parent_cls(length=length, **attrs)
+        if not isinstance(out, MaskedColumn):
+            return out
+
+        # Carry the first non-default fill value into a joined or stacked
+        # column. Without an override, the merged dtype supplies its default.
+        for col in cols:
+            if isinstance(col, MaskedColumn):
+                fill = col.fill_value
+                default = ma.default_fill_value(col.dtype)
+                # Datetime fields, even inside a record, can default to NaT.
+                if any(
+                    not np.array_equal(a, b, equal_nan=b.dtype.kind in "mM")
+                    for a, b in zip(
+                        _leaf_fields(np.asarray(fill)),
+                        _leaf_fields(np.asarray(default)),
+                        strict=True,
+                    )
+                ):
+                    out.fill_value = fill
+                    break
+
+        return out
 
     def get_sortable_arrays(self) -> list[npt.NDArray]:
         """

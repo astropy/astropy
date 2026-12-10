@@ -2790,3 +2790,68 @@ def test_user_dtype_vstack():
     assert t2["c"].dtype == c.dtype
     assert_array_equal(t2[:2]["c"], c)
     assert_array_equal(t2[2:]["c"], c)
+
+
+def test_join_and_vstack_masked_fill_value():
+    first = Table(
+        {
+            "key": MaskedColumn([2, 3], fill_value=-77),
+            "a": MaskedColumn([5, 6], mask=[True, False], fill_value=-88),
+        }
+    )
+    second = Table(
+        {
+            "key": MaskedColumn([3, 4], fill_value=-17),
+            "b": MaskedColumn([8, 9], mask=[True, False], fill_value=-99),
+        }
+    )
+
+    joined = table.join(first, second, keys="key", join_type="outer")
+    assert joined["key"].fill_value == -77
+    assert_array_equal(joined["a"].filled(), [-88, 6, -88])
+    assert_array_equal(joined["b"].filled(), [-99, -99, 9])
+
+    stacked = table.vstack([first, second])
+    assert stacked["key"].fill_value == -77
+    assert_array_equal(stacked["a"].filled(), [-88, 6, -88, -88])
+    assert_array_equal(stacked["b"].filled(), [-99, -99, -99, 9])
+    assert table.vstack([second, first])["key"].fill_value == -17
+
+
+def test_vstack_fill_value_after_plain_and_default():
+    plain = Table({"a": [1]})
+    default = Table({"a": MaskedColumn([2], dtype="i1", mask=True)})
+    chosen = Table({"a": MaskedColumn([3.5], mask=True, fill_value=-7.25)})
+
+    stacked = table.vstack([plain, default, chosen])
+    assert_array_equal(stacked["a"].filled(), [1, -7.25, -7.25])
+
+    # With no override, use the promoted dtype's own default fill value.
+    result = table.vstack([default, Table({"a": [3.5]})])
+    assert result["a"].fill_value == np.ma.default_fill_value(result["a"].dtype)
+
+
+def test_vstack_structured_fill_value():
+    # The default NaT compares unequal to itself. It is still a default
+    # after the caller has inspected it, including inside a nested record.
+    dtype = np.dtype([("obs", [("when", "M8[D]", (2,)), ("value", "f8")])])
+    first = Table({"a": MaskedColumn(length=1, dtype=dtype, mask=True)})
+    assert np.all(np.isnat(first["a"].fill_value["obs"]["when"]))
+    fill = np.zeros((), dtype=dtype)
+    fill["obs"]["when"] = ["2005-01-01", "2005-01-02"]
+    fill["obs"]["value"] = -9
+    second = Table(
+        {"a": MaskedColumn(length=1, dtype=dtype, mask=True, fill_value=fill)}
+    )
+
+    stacked = table.vstack([first, second])
+    assert_array_equal(stacked["a"].fill_value, fill)
+    assert_array_equal(stacked["a"].filled()[0], fill)
+
+
+def test_new_like_plain_column_from_masked_input():
+    col = MaskedColumn([1], fill_value=-1)
+    out = Column.info.new_like([col], 2)
+    assert type(out) is Column
+    assert out.dtype == col.dtype
+    assert len(out) == 2
