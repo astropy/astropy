@@ -1146,7 +1146,24 @@ class TestFileFunctions(FitsTestCase):
                 else:
                     assert np.all(hdu.data == ref_hdu.data)
 
-    @pytest.mark.parametrize("ext", ["gz", "bz2", "xz"])
+    @pytest.mark.parametrize(
+        "ext",
+        [
+            "gz",
+            pytest.param(
+                "bz2",
+                marks=pytest.mark.skipif(
+                    not HAS_BZ2, reason="Python built without bz2 module"
+                ),
+            ),
+            pytest.param(
+                "xz",
+                marks=pytest.mark.skipif(
+                    not HAS_LZMA, reason="Python built without lzma module"
+                ),
+            ),
+        ],
+    )
     def test_read_compressed_file_like_object(self, ext):
         """
         Regression test for gh-16171: compression should be detected

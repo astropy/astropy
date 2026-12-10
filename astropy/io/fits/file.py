@@ -174,6 +174,9 @@ def _wrap_fileobj_if_compressed(fileobj, mode):
     ):
         return fileobj
 
+    if getattr(fileobj, "closed", False):
+        raise ValueError("I/O operation on closed file.")
+
     try:
         pos = fileobj.tell()
     except OSError:
