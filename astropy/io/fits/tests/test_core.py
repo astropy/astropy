@@ -1070,6 +1070,16 @@ class TestFileFunctions(FitsTestCase):
         with fits.open(f) as f2:
             assert len(f2) == 5
 
+    def test_read_closed_file_like_object(self):
+        """A closed file-like object cannot be reopened by name, so
+        reading from it raises instead of failing obscurely."""
+
+        with open(self.data("test0.fits"), "rb") as f:
+            fileobj = io.BytesIO(f.read())
+        fileobj.close()
+        with pytest.raises(ValueError, match="I/O operation on closed file"):
+            fits.open(fileobj)
+
     def test_read_open_gzip_file(self):
         """Read from an open gzip file object."""
 
