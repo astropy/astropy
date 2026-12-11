@@ -1,0 +1,3 @@
+Fixed ``Wcsprm.s2p``, ``Wcsprm.p2s`` and ``Wcsprm.mix`` returning intermediate
+world coordinates (``imgcrd``) shifted by -1 when called with ``origin=0``.
+``imgcrd`` no longer depends on the pixel origin.
