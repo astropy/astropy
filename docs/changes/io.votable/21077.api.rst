@@ -1,0 +1,6 @@
+For a VOTable whose ``DATA`` points to an external Parquet file,
+``TableElement.array`` is now a masked array like for the other serializations,
+instead of a ``Table``. A mismatch between the ``FIELD`` elements and the Parquet
+columns now gives a W63 or W64 warning instead of W56. The ``columns`` argument
+of ``parse`` now works for these files, and only the selected columns are read.
+The required ``type`` attribute of ``PARQUET`` no longer gives a W48 warning.

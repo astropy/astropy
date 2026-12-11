@@ -1,0 +1,3 @@
+Add ``parse_voparquet`` and ``is_voparquet`` for reading VOParquet files, Parquet
+files with a VOTable in their metadata. ``parse_voparquet`` returns a
+``VOTableFile``.

@@ -1,0 +1,4 @@
+Reading with ``format="parquet.votable"`` now masks Parquet nulls and keeps integer
+columns with nulls as integers. Writing with ``format="parquet.votable"`` now stores
+a valid VOTable without a ``PARQUET`` element, and an unknown metadata key raises an
+``AstropyUserWarning`` instead of printing a message.

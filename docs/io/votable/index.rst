@@ -216,8 +216,10 @@ VOTable supports a number of different serialization formats.
   Reading and writing is fully supported by the `astropy.io.votable` writer and
   the `astropy.io.votable.parse` reader. The parquet file can be
   referenced with either absolute and relative paths. The parquet
-  serialization can be used as part of the unified Table I/O (see next
-  section), by setting the ``format`` argument to ``'votable.parquet'``.
+  serialization can be used as part of the unified Table I/O (see
+  :ref:`votable-to-from-table`), by setting the ``format`` argument to
+  ``'votable.parquet'``. This is different from VOParquet, where the VOTable is
+  stored inside the Parquet file, see :ref:`votable_voparquet`.
 
 The serialization format can be selected in two ways:
 
@@ -232,6 +234,49 @@ The serialization format can be selected in two ways:
     file::
 
         votable.to_xml("new_votable.xml", tabledata_format="binary")
+
+.. _votable_voparquet:
+
+Reading VOParquet Files
+-----------------------
+
+A VOParquet file is a Parquet file with a VOTable in its metadata that
+describes the columns, as defined in the IVOA Note `Parquet in the VO
+<https://www.ivoa.net/documents/Notes/VOParquet/20250116/NOTE-voparquet-1.0-20250116.html>`__.
+`~astropy.io.votable.parse_voparquet` reads VOParquet files into an
+`~astropy.io.votable.tree.VOTableFile`, the same as
+`~astropy.io.votable.parse` does for an XML file. This is different from the
+``PARQUET`` serialization above, where the VOTable XML points to an external
+Parquet file::
+
+  from astropy.io.votable import parse_voparquet
+  votable = parse_voparquet("results.parquet")
+  table = votable.get_first_table()
+
+The returned object keeps the whole metadata VOTable, including any ``INFO``
+and ``RESOURCE`` elements, and puts the Parquet data in the ``array`` of its
+first ``TABLE``. Reading requires
+`pyarrow <https://arrow.apache.org/docs/python/>`_. Use
+`~astropy.io.votable.is_voparquet` to check whether a file is VOParquet.
+
+``FIELD`` elements in the metadata VOTable describe the Parquet columns in
+order, and the Parquet schema takes precedence when the two disagree. If a
+``FIELD`` cannot hold its column, its ``datatype`` and ``arraysize`` are
+replaced with ones that can, and astropy emits a
+:ref:`W63 <W63>` warning. If the number of ``FIELD``
+elements differs from the number of columns, astropy builds new ``FIELD``
+elements from the Parquet column names and types and emits a
+:ref:`W64 <W64>` warning. This loses the units, UCDs and
+descriptions of all columns. If you also pass ``columns``, astropy raises a
+`ValueError`, because there is no way to tell which Parquet columns you meant.
+
+To read a VOParquet file directly into an `~astropy.table.Table`, use the
+``'parquet.votable'`` format::
+
+  from astropy.table import Table
+  table = Table.read("results.parquet", format="parquet.votable")
+
+.. _votable-to-from-table:
 
 Converting to/from an `astropy.table.Table`
 -------------------------------------------

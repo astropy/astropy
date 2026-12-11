@@ -1,0 +1,3 @@
+``Table.read`` with ``format="parquet.votable"`` now accepts the arguments of
+``astropy.io.votable.parse_voparquet``, such as ``columns`` to read only some
+columns.

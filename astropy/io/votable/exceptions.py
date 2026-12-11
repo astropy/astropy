@@ -1146,7 +1146,7 @@ class W55(VOTableSpecWarning):
 class W56(VOTableSpecWarning):
     """
     No longer raised. A mismatch between the ``FIELD`` elements and a
-    Parquet file now gives `W63` or `W64`.
+    Parquet file now gives :ref:`W63 <W63>` or :ref:`W64 <W64>`.
     """
 
     message_template = (

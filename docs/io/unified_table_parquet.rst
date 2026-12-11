@@ -63,3 +63,7 @@ To read only a subset of the columns, use the ``include_names`` and/or ``exclude
 
 ..
   EXAMPLE END
+
+Parquet files with VOTable metadata, known as VOParquet, can be read with
+``format='parquet.votable'``. This keeps the units, UCDs and other VOTable
+metadata of the columns, see :ref:`votable_voparquet`.
