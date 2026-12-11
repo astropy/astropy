@@ -1,0 +1,5 @@
+Fixed the range of the ``mixpix`` argument of ``Wcsprm.mix``. It is a 0-based
+index into ``pixcrd``, as in WCSLIB, so ``0`` to ``naxis - 1`` are now
+accepted. Previously ``1`` to ``naxis`` were accepted, so the first pixel
+element could not be selected and ``mixpix=naxis`` indexed past the end of
+``pixcrd``.
