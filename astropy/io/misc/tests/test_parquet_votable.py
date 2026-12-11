@@ -6,7 +6,6 @@ import pytest
 import astropy.units as u
 from astropy.io.misc.parquet import (
     read_parquet_votable,
-    read_table_parquet,
     write_parquet_votable,
 )
 from astropy.table import Table
@@ -300,26 +299,80 @@ def test_read_table_parquet_string_still_warns(tmp_path):
         Table.read(filename, format="parquet")
 
 
-def test_read_table_parquet_string_lengths_parameter(tmp_path):
-    """string_lengths parameter suppresses the warning and sets the correct dtype."""
+def test_read_parquet_votable_nulls(tmp_path):
+    """Parquet nulls are masked, and integer columns stay integers."""
+    votable_xml = (
+        "<?xml version='1.0' encoding='utf-8'?>"
+        '<VOTABLE version="1.3" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">'
+        '<RESOURCE type="results"><TABLE>'
+        '<FIELD name="x" ID="x" datatype="double"/>'
+        '<FIELD name="n" ID="n" datatype="int"/>'
+        "</TABLE></RESOURCE></VOTABLE>"
+    )
     filename = tmp_path / "test.parq"
-    pq.write_table(pa.table({"band": pa.array(["r", "g"], type=pa.string())}), filename)
-
-    loaded = read_table_parquet(filename, string_lengths={"band": 20})
-
-    assert loaded["band"].dtype == np.dtype("U20")
-
-
-def test_read_table_parquet_string_lengths_schema_only(tmp_path):
-    """string_lengths=None sentinel yields object dtype in schema_only mode without warning."""
-    filename = tmp_path / "test.parq"
-    pq.write_table(
-        pa.table({"label": pa.array(["short", "longer"], type=pa.string())}), filename
+    _write_voparquet(
+        filename,
+        {"x": pa.array([1.0, None]), "n": pa.array([1, None], type=pa.int32())},
+        votable_xml,
     )
 
-    schema_table = read_table_parquet(
-        filename, schema_only=True, string_lengths={"label": None}
+    loaded = Table.read(filename, format="parquet.votable")
+
+    assert loaded["n"].dtype == np.int32
+    assert loaded["x"].mask.tolist() == [False, True]
+    assert loaded["n"].mask.tolist() == [False, True]
+
+
+def test_write_parquet_votable_dataless_table(tmp_path):
+    """The VOTable in the file metadata has no DATA, and nulls are written."""
+    from astropy.io.votable import parse_voparquet
+    from astropy.table import MaskedColumn
+
+    table = Table({"n": MaskedColumn([1, 2], mask=[False, True]), "s": ["a", "b"]})
+    filename = tmp_path / "test.parq"
+    write_parquet_votable(
+        table, filename, metadata={"n": {"unit": "m"}, "s": {"unit": None}}
     )
 
-    assert len(schema_table) == 0
-    assert schema_table["label"].dtype == np.dtype("object")
+    content = pq.ParquetFile(filename).metadata.metadata[
+        b"IVOA.VOTable-Parquet.content"
+    ]
+    assert b"<DATA" not in content
+    assert b"PARQUET" not in content
+
+    loaded = parse_voparquet(filename, verify="exception").get_first_table()
+    assert loaded.array["n"].tolist() == [1, None]
+
+
+def test_write_parquet_votable_unknown_metadata_key(tmp_path):
+    with pytest.warns(AstropyUserWarning, match="'color' is not a valid VOT"):
+        write_parquet_votable(
+            input_table,
+            tmp_path / "test.parq",
+            metadata={name: {"color": "red"} for name in input_table.colnames},
+        )
+
+
+def test_parquet_votable_names_kept(tmp_path):
+    """Column names that are not valid XML IDs come back unchanged."""
+    from astropy.io.votable.exceptions import W03
+
+    filename = tmp_path / "names.parq"
+    with pytest.warns(W03):
+        write_parquet_votable(
+            Table({"my col": [1, 2]}), filename, metadata={"my col": {"unit": "m"}}
+        )
+    assert Table.read(filename, format="parquet.votable").colnames == ["my col"]
+
+
+def test_read_parquet_votable_columns(tmp_path):
+    """Arguments are passed on to parse_voparquet."""
+    filename = tmp_path / "columns.parq"
+    table = Table({"a": [1, 2], "b": [0.5, 1.5]})
+    write_parquet_votable(
+        table, filename, metadata={"a": {"unit": None}, "b": {"unit": "m"}}
+    )
+
+    loaded = Table.read(filename, format="parquet.votable", columns=["b"])
+    assert loaded.colnames == ["b"]
+    assert loaded["b"].unit == u.m

@@ -63,8 +63,6 @@ def read_table_parquet(
     exclude_names=None,
     schema_only=False,
     filters=None,
-    *,
-    string_lengths=None,
 ):
     """
     Read a Table object from a Parquet file.
@@ -116,11 +114,6 @@ def read_table_parquet(
     filters : list [tuple] or list [list [tuple] ] or None, optional
         Rows which do not match the filter predicate will be removed from
         scanned data.  See `pyarrow.parquet.read_table()` for details.
-    string_lengths : dict [str, int or None], optional
-        A mapping from column name to fixed string length. When provided for
-        a column, we use that instead of scanning and we do not emit a warning.
-        If not supplied, the length is determined from ``table::len`` parquet
-        metadata if present, otherwise by scanning the data with a warning.
 
     Returns
     -------
@@ -253,14 +246,6 @@ def read_table_parquet(
         if md_name in md:
             # String/bytes length from header.
             strlen = int(md[md_name])
-        elif string_lengths is not None and name in string_lengths:
-            if string_lengths[name] is not None:
-                strlen = string_lengths[name]
-            else:
-                # Explicitly variable-length (arraysize="*"): use object dtype
-                # to match the VOTable reader and avoid fixed-width truncation.
-                dtype.append("object" if shape is None else ("object", shape))
-                continue
         elif schema_only:  # Find the maximum string length.
             # Choose an arbitrary string length since
             # are not reading in the table.
@@ -575,11 +560,15 @@ def write_parquet_votable(
     # - deal better with non-VO units
 
     import io
-    import xml.etree.ElementTree
 
     import pyarrow.parquet
 
     from astropy.io.votable.tree import VOTableFile
+    from astropy.io.votable.voparquet import (
+        _SUPPORTED_VERSION,
+        _VOPARQUET_CONTENT,
+        _VOPARQUET_VERSION,
+    )
 
     if not isinstance(output, (str, os.PathLike)):
         raise TypeError(f"`output` should be a string or path-like, not {output}")
@@ -619,33 +608,16 @@ def write_parquet_votable(
                 ):
                     field.description = metadata[field.name]["description"]
                 else:
-                    print(f"Warning: '{mkey}' is not a valid VOT metadata key")
+                    warnings.warn(
+                        f"'{mkey}' is not a valid VOT metadata key", AstropyUserWarning
+                    )
 
-    # Convert the VOTable object into a Byte string to create an
-    # XML that we can add to the Parquet metadata
-    xml_bstr = io.BytesIO()
-    votable_write.to_xml(xml_bstr)
-    xml_bstr = xml_bstr.getvalue()
-
-    # Now remove the data from this XML string and just
-    # recover DESCRIPTION and FIELD elements
-
-    # get the table
-    nsurl = "{http://www.ivoa.net/xml/VOTable/v1.3}"
-    root = xml.etree.ElementTree.fromstring(xml_bstr)
-    tab_tmp = root.find(f"{nsurl}RESOURCE").find(f"{nsurl}TABLE")
-
-    # remove the DATA element and replace it with a reference to the parquet
-    data_tmp = tab_tmp.find(f"{nsurl}DATA")
-    tab_tmp.remove(data_tmp)
-    _ = xml.etree.ElementTree.SubElement(
-        tab_tmp, f"{nsurl}PARQUET", type="Parquet-local-XML"
-    )
-
-    # convert back to a string, encode, and return
-    xml_str = xml.etree.ElementTree.tostring(
-        root, encoding="unicode", method="xml", xml_declaration=True
-    )
+    # VOParquet needs a TABLE without DATA
+    votable_table = votable_write.get_first_table()
+    votable_table.array = votable_table.array[:0]
+    xml_str = io.BytesIO()
+    votable_write.to_xml(xml_str)
+    xml_str = xml_str.getvalue()
 
     # Write the Parquet file
     pyarrow_table = pyarrow.Table.from_pydict({c: table[c] for c in table.colnames})
@@ -654,8 +626,8 @@ def write_parquet_votable(
     original_metadata = pyarrow_table.schema.metadata or {}
     updated_metadata = {
         **original_metadata,
-        b"IVOA.VOTable-Parquet.version": b"1.0",
-        b"IVOA.VOTable-Parquet.content": xml_str,
+        _VOPARQUET_VERSION: _SUPPORTED_VERSION,
+        _VOPARQUET_CONTENT: xml_str,
     }
 
     # Some other metadata we were thinking about but don't yet use:
@@ -670,60 +642,33 @@ def write_parquet_votable(
     pyarrow.parquet.write_table(pyarrow_table, output)
 
 
-def read_parquet_votable(filename):
+def read_parquet_votable(filename, *, columns=None, verify=None, **kwargs):
     """
-    Reads a Parquet file with a VOT (XML) metadata table included.
+    Reads a VOParquet file with a VOT (XML) metadata table included.
+    See `~astropy.io.votable.parse_voparquet`.
 
     Parameters
     ----------
     filename : str or path-like or file-like object
         If a string or path-like object, the filename to read the table from.
         If a file-like object, the stream to read data.
+    columns : sequence of str or int, optional
+        ``ID`` or position of the ``FIELD`` elements to read. The default is
+        to read all of them.
+    verify : {'ignore', 'warn', 'exception'}, optional
+        What to do with VOTable warnings, as for `~astropy.io.votable.parse`.
+    **kwargs
+        Other arguments of `~astropy.io.votable.parse_voparquet`.
 
     Returns
     -------
     table : `~astropy.table.Table`
         A table with included votable metadata, e.g. as column units.
     """
-    import io
+    from astropy.io.votable import parse_voparquet
 
-    import pyarrow.parquet
-
-    from astropy.io import votable
-    from astropy.table import Table, vstack
-
-    # First load the column metadata that is stored
-    # in the parquet content
-    parquet_custom_metadata = pyarrow.parquet.ParquetFile(filename).metadata.metadata
-
-    # Create an empty Astropy table inheriting all the column metadata
-    # information.
-    vot_blob = io.BytesIO(parquet_custom_metadata[b"IVOA.VOTable-Parquet.content"])
-    parsed_vot = votable.parse(vot_blob)
-
-    empty_table_with_columns_and_metadata = Table.read(parsed_vot)
-
-    # Build a string-length map from the VOTable field declarations so that
-    # read_table_parquet does not need to scan or warn about missing table::len keys.
-    # TODO: VOTable 1.6 adds field.width (character count) for char columns.
-    #       Prefer that over arraysize (byte count) once 1.6 is in wide use.
-    fields = parsed_vot.resources[0].tables[0].fields
-    string_lengths = {}
-    for field in fields:
-        if field.datatype not in ("char", "unicodeChar"):
-            continue
-        col_name = field.ID or field.name
-        size_str = field.arraysize.rstrip("*")
-        # None signals variable-length (arraysize="*"): use object dtype.
-        string_lengths[col_name] = int(size_str) if size_str else None
-
-    # Load the data from the parquet table using the Table.read() functionality
-    data_table_with_no_metadata = Table.read(
-        filename, format="parquet", string_lengths=string_lengths
-    )
-
-    # Stitch the two tables together to create final table
-    return vstack([empty_table_with_columns_and_metadata, data_table_with_no_metadata])
+    votable = parse_voparquet(filename, columns=columns, verify=verify, **kwargs)
+    return votable.get_first_table().to_table(use_names_over_ids=True)
 
 
 def register_parquet_votable():
