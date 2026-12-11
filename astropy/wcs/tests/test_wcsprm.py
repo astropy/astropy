@@ -616,6 +616,35 @@ def test_mix():
         w.mix(1, 1, [240, 480], 1, 5, [0, 2], [54, 32], 1)
 
 
+@pytest.mark.parametrize("origin", [0, 1])
+def test_imgcrd_independent_of_origin(origin):
+    # Intermediate world coordinates do not depend on the pixel origin:
+    # the reference point maps to (0, 0) whatever the origin.
+    w = _wcs.Wcsprm()
+    w.ctype = ["RA---TAN", "DEC--TAN"]
+    w.crval = [10.0, 20.0]
+    w.crpix = [50.5, 30.5]
+    w.cdelt = [-0.1, 0.1]
+    w.set()
+    refpix = np.array([50.5, 30.5]) - 1 + origin
+
+    result = w.s2p([[10.0, 20.0]], origin)
+    assert_array_almost_equal(result["pixcrd"], [refpix])
+    assert_array_almost_equal(result["imgcrd"], [[0.0, 0.0]])
+
+    pixcrd = np.array([refpix, refpix + [10.0, 0.0]])
+    result = w.p2s(pixcrd, origin)
+    assert_array_almost_equal(result["imgcrd"], [[0.0, 0.0], [-1.0, 0.0]])
+
+    # A point away from the reference pixel keeps the `mix` root simple.
+    world = [12.0, 22.0]
+    expected = w.s2p([world], 1)["imgcrd"][0]
+    pix = w.s2p([world], origin)["pixcrd"][0]
+    result = w.mix(1, 2, [11.0, 14.0], 0.0, 5, [0.0, 22.0], pix.copy(), origin)
+    assert_array_almost_equal(result["world"], world)
+    assert_array_almost_equal(result["imgcrd"], expected)
+
+
 def test_mjdavg():
     w = _wcs.Wcsprm()
     assert np.isnan(w.mjdavg)
