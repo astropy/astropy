@@ -1476,7 +1476,8 @@ on the unknown celestial coordinate element using
 Parameters
 ----------
 mixpix : int
-    Which element on the pixel coordinate is given.
+    Which element of the pixel coordinate is given, as a 0-based index
+    into *pixcrd*.
 
 mixcel : int
     Which element of the celestial coordinate is given. If *mixcel* =
