@@ -1458,11 +1458,13 @@ Wcsprm_mix(
     goto exit;
   }
 
-  if (mixpix < 1 || mixpix > self->x.naxis) {
-    PyErr_SetString(
+  /* wcsmix reads pixcrd[mixpix], so mixpix is a 0-based index. */
+  if (mixpix < 0 || mixpix >= self->x.naxis) {
+    PyErr_Format(
         PyExc_ValueError,
         "Argument 1 (mixpix) must specify a pixel coordinate "
-        "axis number");
+        "axis index (0 to %d)",
+        self->x.naxis - 1);
     goto exit;
   }
 

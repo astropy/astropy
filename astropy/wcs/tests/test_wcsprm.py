@@ -609,6 +609,42 @@ def test_lonpole():
     assert np.isnan(w.lonpole)
 
 
+def _mix_wcsprm():
+    w = _wcs.Wcsprm()
+    w.ctype = ["RA---TAN", "DEC--TAN"]
+    w.crval = [10.0, 20.0]
+    w.crpix = [50.5, 30.5]
+    w.cdelt = [-0.1, 0.1]
+    w.set()
+    return w
+
+
+def test_mix_pixel_index():
+    # mixpix is a 0-based index into pixcrd, as in WCSLIB's wcsmix. The point
+    # (12, 22) deg is away from the reference pixel, so each root is simple.
+    w = _mix_wcsprm()
+    x, y = w.s2p([[12.0, 22.0]], 1)["pixcrd"][0]
+
+    # Latitude given, longitude solved from pixel element 0; element 1 unused.
+    result = w.mix(0, 2, [5.0, 20.0], 0.0, 5, [0.0, 22.0], [x, np.nan], 1)
+    assert_array_almost_equal(result["world"], [12.0, 22.0], decimal=8)
+
+    # Longitude given, latitude solved from pixel element 1; element 0 unused.
+    result = w.mix(1, 1, [15.0, 30.0], 0.0, 5, [12.0, 0.0], [np.nan, y], 1)
+    assert_array_almost_equal(result["world"], [12.0, 22.0], decimal=8)
+
+
+@pytest.mark.parametrize("mixpix", [-1, 2])
+def test_mix_pixel_index_out_of_range(mixpix):
+    w = _mix_wcsprm()
+    x, y = w.s2p([[12.0, 22.0]], 1)["pixcrd"][0]
+    # pixcrd is a view of a longer array, so even without the range check
+    # the call reads only memory owned by the array.
+    buffer = np.array([x, y, 0.0])
+    with pytest.raises(ValueError, match="mixpix"):
+        w.mix(mixpix, 1, [15.0, 30.0], 0.0, 5, [12.0, 0.0], buffer[:2], 1)
+
+
 def test_mix():
     w = _wcs.Wcsprm()
     w.ctype = [b"RA---TAN", "DEC--TAN"]
