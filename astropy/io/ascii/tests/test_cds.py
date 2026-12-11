@@ -6,7 +6,9 @@ reader/writer.
 Requires `pyyaml <https://pyyaml.org/>`_ to be installed.
 """
 
+import re
 from io import StringIO
+from typing import Literal, TypedDict
 
 import numpy as np
 import pytest
@@ -15,12 +17,281 @@ from numpy.testing import assert_allclose
 from astropy import units as u
 from astropy.coordinates import SkyCoord
 from astropy.io import ascii
+from astropy.io.ascii.mrt import (
+    _ColumnType,
+    _Explanation,
+    _Limits,
+    _NullExpression,
+)
 from astropy.table import Column, MaskedColumn, QTable, Table
 from astropy.time import Time
 from astropy.units import Quantity
 from astropy.utils.data import get_pkg_data_filename
-from astropy.utils.exceptions import AstropyWarning
+from astropy.utils.exceptions import AstropyDeprecationWarning, AstropyWarning
 from astropy.utils.masked import Masked
+
+
+class TestLimits:
+    @pytest.mark.parametrize(
+        "expr, tp, expected",
+        [
+            ("[]", int, (None, None)),
+            ("[/]", int, (None, None)),
+            ("[,]", int, (None, None)),
+            ("[]", float, (None, None)),
+            ("[/]", float, (None, None)),
+            ("[,]", float, (None, None)),
+            ("[-1/0]", int, (-1, 0)),
+            ("[-1/]", int, (-1, None)),
+            ("[-1,]", int, (-1, None)),
+            ("[/1]", int, (None, 1)),
+            ("[,1]", int, (None, 1)),
+            ("[-1,0]", int, (-1, 0)),
+            ("[-1.0/0.0]", float, (-1.0, 0.0)),
+            ("[-0/1]", int, (0, 1)),
+            ("[+0/1]", int, (0, 1)),
+            ("[0/+1]", int, (0, 1)),
+            ("[0./1]", float, (0.0, 1.0)),
+            ("[-0.0/1.0]", float, (0.0, 1.0)),
+            ("[0./+1.0]", float, (0.0, 1.0)),
+            ("[-1.02/3.004]", float, (-1.02, 3.004)),
+            ("[-1e2/+3e4]", float, (-100.0, 30_000.0)),
+        ],
+    )
+    def test_valid_numerical_ranges[T: (int, float)](
+        self,
+        expr: str,
+        tp: type[T],
+        expected: tuple[T | None, T | None],
+        subtests: pytest.Subtests,
+    ) -> None:
+        # test case consistency check
+        assert expected[0] is None or type(expected[0]) is tp
+        assert expected[1] is None or type(expected[1]) is tp
+
+        L = _Limits.from_str(expr)
+
+        nr = L.as_numerical_range(tp)
+        assert (nr.lo, nr.hi) == expected
+
+        with subtests.test("lo"):
+            assert expected[0] is None or type(nr.lo) is tp
+        with subtests.test("hi"):
+            assert expected[1] is None or type(nr.hi) is tp
+
+    @pytest.mark.parametrize("expr", ["", " ", "[", "]", "{1/2}"])
+    def test_invalid_examples(self, expr: str) -> None:
+        with pytest.raises(
+            ValueError, match=re.escape(f"invalid limits expression {expr!r}")
+        ):
+            _Limits.from_str(expr)
+
+
+class NullKwargs(TypedDict, total=False):
+    flag: Literal["?", "!"] | None
+    value: str
+
+
+class TestNull:
+    @pytest.mark.parametrize(
+        "expr, nkws",
+        [
+            ("!", dict(flag="!")),
+            ("?", dict(flag="?")),
+            ("?=1", dict(flag="?", value="1")),
+            ("?=-1e6", dict(flag="?", value="-1e6")),
+        ],
+    )
+    def test_stable_roundtrip(
+        self, expr: str, nkws: NullKwargs, subtests: pytest.Subtests
+    ) -> None:
+        expected = _NullExpression(**nkws)
+        with subtests.test("forward"):
+            assert _NullExpression.from_str(expr) == expected
+        with subtests.test("backward"):
+            assert expected.export() == expr
+
+    @pytest.mark.parametrize(
+        "expr, nkws",
+        [
+            ('?="1"', dict(flag="?", value="1")),
+            ("?=-1e6", dict(flag="?", value="-1e6")),
+            ("?=+99.00", dict(flag="?", value="+99.00")),
+        ],
+    )
+    def test_valid_example(self, expr: str, nkws: NullKwargs) -> None:
+        expected = _NullExpression(**nkws)
+        assert _NullExpression.from_str(expr) == expected
+
+    @pytest.mark.parametrize("expr", [" ", "??", " ?", "? ", "!!", "?!", "!?", "!=1"])
+    def test_invalid_examples(self, expr: str) -> None:
+        with pytest.raises(
+            ValueError, match=re.escape(f"invalid null expression {expr!r}")
+        ):
+            _NullExpression.from_str(expr)
+
+
+class ExplanationKwargs(TypedDict, total=False):
+    limits: _Limits
+    null: _NullExpression
+    body: str | None
+
+
+MISSING_BODY_WARNING = (
+    r"^Explanation body is missing \(could be empty or pure whitespace\)\. "
+    r"This is deprecated since astropy 9\.0\.0 and will be rejected in a future version\.$"
+)
+
+
+class TestDescription:
+    def test_init_defaults(self) -> None:
+        with pytest.warns(AstropyDeprecationWarning, match=MISSING_BODY_WARNING):
+            exp = _Explanation()
+        assert exp.body is None
+        assert exp.limits is None
+        assert exp.null is None
+
+    @pytest.mark.parametrize("body", ["", " ", "\t", " \t ", "\t \t"])
+    def test_empty_body(self, body: str) -> None:
+        with pytest.warns(AstropyDeprecationWarning, match=MISSING_BODY_WARNING):
+            exp = _Explanation.from_str(body)
+        assert exp.body is None
+
+    def test_multiline_body(self) -> None:
+        body = "a\nb\nc"
+        e1 = _Explanation(body=body)
+        assert e1.body == body.replace("\n", " ")
+        e2 = _Explanation.from_str(body)
+        assert e2 == e1
+
+    @pytest.mark.parametrize("of", ["+", "+=", "-", "-="])
+    def test_valid_order_flag(self, of: Literal["+", "+=", "-", "-="]) -> None:
+        with pytest.raises(
+            ValueError,
+            match=re.escape(
+                f"setting an order flag (found {of!r}) "
+                r"is not allowed without a limit block."
+            ),
+        ):
+            _Explanation(order_flag=of, body="body")
+
+        exp = _Explanation(
+            limits=_Limits(opener="[", closer="]", content=""),
+            order_flag=of,
+            body="body",
+        )
+        assert exp.order_flag == of
+
+    @pytest.mark.parametrize("of", ["", " ", "++", "--", "=", "=+", "=-"])
+    def test_invalid_order_flag(self, of: str) -> None:
+        with pytest.raises(ValueError, match=re.escape(f"invalid order flag {of!r}")):
+            _Explanation(order_flag=of, body="body")  # type: ignore[arg-type] # ty: ignore[invalid-argument-type]
+
+    @pytest.mark.parametrize("body", ["[]", "[[", "]]", "][", "[body]", "[Fe/H]"])
+    def test_unlikely_to_roundtrip(self, body: str) -> None:
+        with pytest.warns(
+            AstropyDeprecationWarning,
+            match=(
+                r"Explanation object doesn't appear stable to export/import "
+                r"roundtrips\. This may indicate misuse of special characters\. "
+            ),
+        ):
+            _Explanation(body=body)
+
+    @pytest.mark.filterwarnings("ignore:Explanation body is missing")
+    @pytest.mark.parametrize(
+        "s, dkw",
+        [
+            ("", {}),
+            ("[1/2[", dict(limits=_Limits.from_str("[1/2["))),
+            ("?", dict(null=_NullExpression(flag="?"))),
+            ("!", dict(null=_NullExpression(flag="!"))),
+            ("[] -=", dict(order_flag="-=", limits=_Limits.from_str("[]"))),
+            ("body", dict(body="body")),
+            (
+                "]1/2] ?",
+                dict(limits=_Limits.from_str("]1/2]"), null=_NullExpression(flag="?")),
+            ),
+            (
+                "[1/2] body",
+                dict(limits=_Limits.from_str("[1/2]"), body="body"),
+            ),
+            ("? body", dict(null=_NullExpression(flag="?"), body="body")),
+            (
+                "[1/2] ?=0 += body",
+                dict(
+                    limits=_Limits.from_str("[1/2]"),
+                    null=_NullExpression(flag="?", value="0"),
+                    order_flag="+=",
+                    body="body",
+                ),
+            ),
+        ],
+    )
+    def test_stable_roundtrip(
+        self,
+        s: str,
+        dkw: ExplanationKwargs,
+        subtests: pytest.Subtests,
+    ) -> None:
+        d = _Explanation(**dkw)
+        with subtests.test("forward"):
+            assert _Explanation.from_str(s) == d
+        with subtests.test("backward"):
+            assert d.constrained_to(_ColumnType.INTEGER).export() == s
+
+    @pytest.mark.filterwarnings("ignore:Explanation body is missing")
+    @pytest.mark.parametrize(
+        "s, expected_kw",
+        [
+            (" [1/2]", dict(limits=_Limits.from_str("[1/2]"))),
+            ("[1/2] ", dict(limits=_Limits.from_str("[1/2]"))),
+            (" [1/2] ", dict(limits=_Limits.from_str("[1/2]"))),
+            (" ?", dict(null=_NullExpression(flag="?"))),
+            ("? ", dict(null=_NullExpression(flag="?"))),
+            (" ? ", dict(null=_NullExpression(flag="?"))),
+            ("body\t", dict(body="body")),
+            ("\tbody", dict(body="body")),
+            ("\tbody\t", dict(body="body")),
+            (
+                "[1/2]?",
+                dict(limits=_Limits.from_str("[1/2]"), null=_NullExpression(flag="?")),
+            ),
+            ("[1/2]body", dict(limits=_Limits.from_str("[1/2]"), body="body")),
+            (
+                "[1/2]?body",
+                dict(
+                    limits=_Limits.from_str("[1/2]"),
+                    null=_NullExpression(flag="?"),
+                    body="body",
+                ),
+            ),
+            (
+                "[1/2] ?body",
+                dict(
+                    limits=_Limits.from_str("[1/2]"),
+                    null=_NullExpression(flag="?"),
+                    body="body",
+                ),
+            ),
+            (
+                "[1/2] ? body",
+                dict(
+                    limits=_Limits.from_str("[1/2]"),
+                    null=_NullExpression(flag="?"),
+                    body="body",
+                ),
+            ),
+            ("?body", dict(null=_NullExpression(flag="?"), body="body")),
+            ("?  body", dict(null=_NullExpression(flag="?"), body="body")),
+            ("?\tbody", dict(null=_NullExpression(flag="?"), body="body")),
+            ("?\nbody", dict(null=_NullExpression(flag="?"), body="body")),
+        ],
+    )
+    def test_from_str(self, s: str, expected_kw: ExplanationKwargs) -> None:
+        expected = _Explanation(**expected_kw)
+        assert _Explanation.from_str(s) == expected
+
 
 test_dat = [
     "names e d s i",
@@ -135,7 +406,7 @@ def test_write_empty_table():
         Table().write(out, format="ascii.mrt")
 
 
-def test_write_null_data_values():
+def test_write_NullExpression_data_values():
     exp_output = [
         "HD81809  1e-07  22.25608  2.0e+00  67",
         "HD103095 -3e+06 27.25000 -9.0e+34 -30",
@@ -201,9 +472,9 @@ def test_write_non_finite_values_to_mrt(val):
     ]
 
 
-def test_write_byte_by_byte_for_masked_column():
+def test_write_byte_by_byte_for_masked_column(subtests: pytest.Subtests) -> None:
     """
-    This test differs from the ``test_write_null_data_values``
+    This test differs from the ``test_write_NullExpression_data_values``
     above in that it tests the column value limits in the Byte-By-Byte
     description section for columns whose values are masked.
     It also checks the description for columns with same values.
@@ -237,7 +508,21 @@ def test_write_byte_by_byte_for_masked_column():
     lines = out.getvalue().splitlines()
     i_bbb = lines.index("=" * 80)
     lines = lines[i_bbb:]  # Select Byte-By-Byte section and later lines.
-    assert lines == exp_output
+
+    with subtests.test("check output"):
+        assert lines == exp_output
+
+    with subtests.test("inconsistent null flag"):
+        t["e"].description = "! no nulls allowed"
+        with pytest.raises(RuntimeError, match=r"^$"):  # placeholder match
+            t.write(StringIO(), format="ascii.mrt")
+        t["e"].description = None
+
+    with subtests.test("column with explicit null value"):
+        t["e"].description = "?=15 with null-value"
+        out2 = StringIO()
+        t.write(out2, format="ascii.mrt")
+        assert t["e"].description in out2.getvalue()
 
 
 # Coordinates of ASASSN-15lh
@@ -646,3 +931,18 @@ def test_qtable_masked_invalid_quantity(val):
     t_r = QTable(data={"B": Masked(Quantity(data[::-1], "m"), mask=mask[::-1])})
     t_r.write(out_r, format="ascii.mrt")
     assert out_r.getvalue().splitlines()[-2:] == expected_out[::-1]
+
+
+def test_masked_col_with_description():
+    # regression test for a bug where the null flag would be prepended
+    # to the user-specified description instead of inserting
+    col = MaskedColumn(
+        [1.5, 2.5],
+        description="[0/10] desc",
+        mask=[0, 1],
+    )
+    t = Table({"a": col})
+    buffer = StringIO()
+    t.write(buffer, format="ascii.mrt")
+    lines = [L.rstrip() for L in buffer.getvalue().splitlines()]
+    assert "1-3  F3.1   ---    a       [0.0/10.0] ? desc" in lines
