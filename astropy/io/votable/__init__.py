@@ -15,6 +15,7 @@ from .exceptions import (
     VOWarning,
 )
 from .table import from_table, is_votable, parse, parse_single_table, validate, writeto
+from .voparquet import is_voparquet, parse_voparquet
 
 __all__ = [
     "Conf",
@@ -26,9 +27,11 @@ __all__ = [
     "VOWarning",
     "conf",
     "from_table",
+    "is_voparquet",
     "is_votable",
     "parse",
     "parse_single_table",
+    "parse_voparquet",
     "validate",
     "writeto",
 ]

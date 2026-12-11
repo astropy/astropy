@@ -5,10 +5,12 @@ import io
 import numpy as np
 import pytest
 
-from astropy.io.votable.exceptions import W32, W33, W46, W63, W64
+from astropy.io.votable import is_voparquet, parse_voparquet
+from astropy.io.votable.exceptions import W32, W33, W42, W46, W63, W64
 from astropy.io.votable.table import parse
 
 pa = pytest.importorskip("pyarrow")
+pq = pytest.importorskip("pyarrow.parquet")
 
 
 def votable(fields, data="", version="1.4"):
@@ -306,6 +308,209 @@ def test_write_back(tabledata_format):
     reread = parse(out, invalid="mask").get_first_table().array
     for name in table.array.dtype.names:
         assert_same(reread[name], table.array[name])
+
+
+DATALINK_RESPONSE = """<?xml version="1.0" encoding="utf-8"?>
+<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">
+  <RESOURCE type="results">
+    <INFO name="QUERY_STATUS" value="OK"/>
+    <COOSYS ID="icrs" system="ICRS"/>
+    <TABLE>
+      <FIELD name="obs_id" ID="obs_id" datatype="char" arraysize="*"/>
+      <FIELD name="ra" datatype="double" unit="deg" ref="icrs"/>
+      <GROUP name="pos"><FIELDref ref="obs_id"/></GROUP>
+    </TABLE>
+    <INFO name="QUERY_STATUS" value="OVERFLOW"/>
+  </RESOURCE>
+  <RESOURCE type="meta" utype="adhoc:service">
+    <PARAM name="accessURL" datatype="char" arraysize="*" value="https://example.org/dl"/>
+    <GROUP name="inputParams">
+      <PARAM name="ID" datatype="char" arraysize="*" value="" ref="obs_id"/>
+    </GROUP>
+  </RESOURCE>
+</VOTABLE>"""
+
+
+def write_voparquet(path, arrow_table, content, version=b"1.0"):
+    metadata = {b"IVOA.VOTable-Parquet.content": content.encode()}
+    if version is not None:
+        metadata[b"IVOA.VOTable-Parquet.version"] = version
+    pq.write_table(arrow_table.replace_schema_metadata(metadata), path)
+    return path
+
+
+@pytest.fixture
+def datalink_file(tmp_path):
+    arrow_table = pa.table({"obs_id": ["a", "b"], "ra": [10.0, None]})
+    return write_voparquet(tmp_path / "dl.parquet", arrow_table, DATALINK_RESPONSE)
+
+
+def test_parse_voparquet_keeps_document(datalink_file):
+    votable = parse_voparquet(datalink_file, verify="exception")
+    results, meta = votable.resources
+
+    assert [info.value for info in results.infos] == ["OK", "OVERFLOW"]
+    assert (meta.type, meta.utype) == ("meta", "adhoc:service")
+    assert meta.groups[0].entries[0].ref == "obs_id"
+
+    table = results.tables[0]
+    assert table.get_field_by_id("obs_id") is table.fields[0]
+    assert table.fields[1].ref == "icrs"
+    assert str(table.fields[1].unit) == "deg"
+    assert table.array["obs_id"].tolist() == ["a", "b"]
+    assert table.array["ra"].tolist() == [10.0, None]
+
+
+def test_parse_voparquet_file_object(datalink_file):
+    with open(datalink_file, "rb") as f:
+        table = parse_voparquet(f).get_first_table()
+    assert len(table.array) == 2
+
+
+@pytest.mark.parametrize("columns", [["ra"], [1], "ra", 1])
+def test_parse_voparquet_columns(datalink_file, columns):
+    table = parse_voparquet(datalink_file, columns=columns).get_first_table()
+    assert table.array.dtype.names == ("ra",)
+    assert table.array["ra"].tolist() == [10.0, None]
+
+
+def test_parse_voparquet_no_columns_reads_all(datalink_file):
+    table = parse_voparquet(datalink_file, columns=[]).get_first_table()
+    assert table.array.dtype.names == ("obs_id", "ra")
+
+
+def test_parse_voparquet_bad_columns(datalink_file):
+    with pytest.raises(ValueError, match="not found"):
+        parse_voparquet(datalink_file, columns=["dec"])
+    with pytest.raises(ValueError, match="out of range"):
+        parse_voparquet(datalink_file, columns=[5])
+    with pytest.raises(TypeError, match="Invalid columns list"):
+        parse_voparquet(datalink_file, columns=[1.5])
+
+
+def test_parse_voparquet_columns_count_mismatch(tmp_path):
+    content = votable('<FIELD ID="a" name="a" datatype="long"/>').decode()
+    path = write_voparquet(
+        tmp_path / "w64.parquet", pa.table({"x": [1], "y": [2]}), content
+    )
+    with pytest.raises(ValueError, match="Cannot select columns"):
+        parse_voparquet(path, columns=["a"])
+
+
+def test_parse_voparquet_repeated_parquet_names(tmp_path):
+    content = votable(
+        '<FIELD ID="a" name="a" datatype="long"/><FIELD ID="b" name="b" datatype="long"/>'
+    ).decode()
+    arrow_table = pa.table([[1], [2]], names=["x", "x"])
+    path = write_voparquet(tmp_path / "dup.parquet", arrow_table, content)
+
+    assert parse_voparquet(path, columns=["b"]).get_first_table().array[
+        "b"
+    ].tolist() == [2]
+    assert parse_voparquet(path).get_first_table().array["b"].tolist() == [2]
+
+
+def test_parse_voparquet_not_voparquet(tmp_path):
+    path = tmp_path / "plain.parquet"
+    pq.write_table(pa.table({"a": [1]}), path)
+    assert not is_voparquet(path)
+    with pytest.raises(ValueError, match="plain.parquet is not a VOParquet file"):
+        parse_voparquet(path)
+    with pytest.raises(ValueError, match="^source is not a VOParquet file"):
+        with open(path, "rb") as f:
+            parse_voparquet(f)
+
+
+@pytest.mark.parametrize(
+    "version, message",
+    [(b"2.0", "version '2.0' is not supported"), (None, "has no IVOA.VOTable")],
+)
+def test_parse_voparquet_version(tmp_path, version, message):
+    path = write_voparquet(
+        tmp_path / "v.parquet",
+        pa.table({"obs_id": ["a"], "ra": [1.0]}),
+        DATALINK_RESPONSE,
+        version=version,
+    )
+    with pytest.warns(UserWarning, match=message):
+        parse_voparquet(path)
+
+
+def test_parse_voparquet_repeated_columns(datalink_file):
+    table = parse_voparquet(
+        datalink_file, columns=["ra", "obs_id", "ra"]
+    ).get_first_table()
+    assert table.array.dtype.names == ("obs_id", "ra")
+    assert table.array["obs_id"].tolist() == ["a", "b"]
+
+
+def test_parse_voparquet_no_table(tmp_path):
+    content = votable("").decode().replace("<TABLE></TABLE>", "")
+    path = write_voparquet(tmp_path / "t.parquet", pa.table({"a": [1]}), content)
+    with pytest.raises(ValueError, match="has no TABLE"):
+        parse_voparquet(path)
+
+
+def test_parse_voparquet_old_astropy_file(tmp_path):
+    # Built the way the old writer did it, ns0: prefixes included.
+    from xml.etree import ElementTree
+
+    ns = "{http://www.ivoa.net/xml/VOTable/v1.3}"
+    root = ElementTree.fromstring(
+        votable('<FIELD name="a" datatype="long"/>', "<DATA><TABLEDATA/></DATA>")
+    )
+    table = root.find(f"{ns}RESOURCE").find(f"{ns}TABLE")
+    table.remove(table.find(f"{ns}DATA"))
+    ElementTree.SubElement(table, f"{ns}PARQUET", type="Parquet-local-XML")
+    content = ElementTree.tostring(root, encoding="unicode", xml_declaration=True)
+    assert "<ns0:PARQUET" in content
+
+    path = write_voparquet(tmp_path / "old.parquet", pa.table({"a": [1]}), content)
+    with pytest.warns(W42):
+        table = parse_voparquet(path, verify="warn").get_first_table()
+    assert table.array["a"].tolist() == [1]
+
+
+def test_parse_voparquet_parquet_element_removed(tmp_path):
+    # What older astropy wrote, with the PARQUET element ElementTree added.
+    content = (
+        "<?xml version='1.0' encoding='utf-8'?>\n"
+        '<ns0:VOTABLE xmlns:ns0="http://www.ivoa.net/xml/VOTable/v1.3" '
+        'version="1.3"><ns0:RESOURCE><ns0:TABLE>'
+        '<ns0:FIELD name="a" datatype="long" />'
+        '<ns0:PARQUET type="Parquet-local-XML" />'
+        "</ns0:TABLE></ns0:RESOURCE></ns0:VOTABLE>"
+    )
+    path = write_voparquet(tmp_path / "old.parquet", pa.table({"a": [1]}), content)
+    with pytest.warns(W42) as record:
+        table = parse_voparquet(path, verify="warn").get_first_table()
+    assert all(isinstance(w.message, W42) for w in record)
+    assert table.array["a"].tolist() == [1]
+
+
+def test_is_voparquet(datalink_file, tmp_path):
+    assert is_voparquet(datalink_file)
+    assert is_voparquet(str(datalink_file))
+
+    text = tmp_path / "x.xml"
+    text.write_bytes(DATALINK_RESPONSE.encode())
+    assert not is_voparquet(text)
+
+    with open(datalink_file, "rb") as f:
+        f.seek(4)
+        assert is_voparquet(f)
+        assert f.tell() == 4
+
+
+def test_is_voparquet_not_seekable(datalink_file):
+    class Stream(io.RawIOBase):
+        def readable(self):
+            return True
+
+        def tell(self):
+            raise io.UnsupportedOperation("tell")
+
+    assert not is_voparquet(Stream())
 
 
 def test_values_null_masked():
