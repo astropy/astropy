@@ -898,6 +898,25 @@ def test_select_same_column_twice(tabledata_format):
     assert array["a"].tolist() == [1.0, 2.0]
 
 
+@pytest.mark.parametrize(
+    "columns", ["b", 1, np.array([1])], ids=["ID", "position", "numpy array"]
+)
+def test_select_columns_single_value_or_array(columns):
+    """
+    columns can be a single ID or position, or a numpy array.
+
+    A single position and a numpy array used to raise.
+    """
+    buffer = io.BytesIO()
+    Table({"a": [1.0, 2.0], "b": [3.0, 4.0]}).write(buffer, format="votable")
+    buffer.seek(0)
+
+    array = parse_single_table(buffer, columns=columns).array
+
+    assert array.dtype.names == ("b",)
+    assert array["b"].tolist() == [3.0, 4.0]
+
+
 def table_from_scratch():
     from astropy.io.votable.tree import Field, Resource, TableElement, VOTableFile
 

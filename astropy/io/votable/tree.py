@@ -2549,6 +2549,41 @@ class Group(
                 yield from entry.iter_groups()
 
 
+def _resolve_colnumbers(fields, columns):
+    """
+    Return the sorted positions of the FIELDs that ``columns`` selects, by
+    ``ID`` or position, or None if it selects nothing.
+    """
+    if columns is None:
+        return None
+
+    columns = np.atleast_1d(columns)
+    if columns.size == 0:
+        return None
+
+    if issubclass(columns.dtype.type, np.integer):
+        if np.any(columns < 0) or np.any(columns >= len(fields)):
+            raise ValueError("Some specified column numbers out of range")
+        colnumbers = columns
+    elif issubclass(columns.dtype.type, np.character):
+        names = [field.ID for field in fields]
+        try:
+            colnumbers = [names.index(x) for x in columns]
+        except ValueError:
+            # convert to builtin str because representation of numpy strings
+            # differ in numpy 2 and may be confusing to users
+            missing_columns = [str(name) for name in columns if name not in names]
+            raise ValueError(
+                f"Columns {missing_columns} were not found in fields list"
+            ) from None
+    else:
+        raise TypeError("Invalid columns list")
+
+    # The array holds each selected column once, in file order, so
+    # they must be read in that order whatever order they were asked for
+    return sorted({int(i) for i in colnumbers})
+
+
 class TableElement(
     Element, _IDProperty, _NameProperty, _UcdProperty, _DescriptionProperty
 ):
@@ -2963,35 +2998,8 @@ class TableElement(
 
         fields = self.all_fields
         Field.uniqify_names(fields)
-        names = [x.ID for x in fields]
-        # Deal with a subset of the columns, if requested.
-        if not columns:
-            colnumbers = list(range(len(fields)))
-        else:
-            if isinstance(columns, str):
-                columns = [columns]
-            columns = np.asarray(columns)
-            if issubclass(columns.dtype.type, np.integer):
-                if np.any(columns < 0) or np.any(columns >= len(fields)):
-                    raise ValueError("Some specified column numbers out of range")
-                colnumbers = columns
-            elif issubclass(columns.dtype.type, np.character):
-                try:
-                    colnumbers = [names.index(x) for x in columns]
-                except ValueError:
-                    # convert to builtin str because representation of numpy strings
-                    # differ in numpy 2 and may be confusing to users
-                    missing_columns = [
-                        str(name) for name in columns if name not in names
-                    ]
-                    raise ValueError(
-                        f"Columns {missing_columns} were not found in fields list"
-                    ) from None
-            else:
-                raise TypeError("Invalid columns list")
-            # The array holds each selected column once, in file order, so
-            # they must be read in that order whatever order they were asked for
-            colnumbers = sorted(set(colnumbers))
+        selected = _resolve_colnumbers(fields, columns)
+        colnumbers = list(range(len(fields))) if selected is None else selected
 
         self.create_arrays(nrows=self._nrows, config=config, colnumbers=colnumbers)
 
