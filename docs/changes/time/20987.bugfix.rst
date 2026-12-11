@@ -1,0 +1,5 @@
+Fix masked ``Time`` instances losing their mask in a pickle round-trip, after
+which they also failed with an ``AttributeError`` in methods that replicate or
+copy, such as ``replicate()``, ``to_datetime()``, and changing the format.
+Pickles of masked ``Time`` instances made with this version cannot be read by
+earlier versions of astropy.

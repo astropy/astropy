@@ -1,0 +1,5 @@
+Pickling a ``Masked`` array whose data class is a plain ``ndarray`` (or a
+``recarray``) now preserves its mask. Previously the mask was dropped, and the
+unpickled array could not even be printed or sliced.
+Such pickles made with this version cannot be read by earlier versions of
+astropy; pickles of ``MaskedQuantity`` are unchanged.
