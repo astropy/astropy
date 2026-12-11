@@ -1248,6 +1248,37 @@ class W62(VOTableSpecWarning):
     default_args = ("", "")
 
 
+class W63(VOTableSpecWarning):
+    """
+    In a VOParquet file the Parquet data is authoritative. When a FIELD
+    cannot hold the data of its Parquet column, its ``datatype`` and
+    ``arraysize`` are replaced by ones that can. The rest of the FIELD,
+    including its ``ID``, is kept.
+
+    **References**: `VOParquet 1.0, section 2.3
+    <https://www.ivoa.net/documents/Notes/VOParquet/20250116/NOTE-voparquet-1.0-20250116.html#tth_sEc2.3>`__
+    """
+
+    message_template = "FIELD ({}) has {} but the Parquet column is {}; using {}"
+    default_args = ("", "", "", "")
+
+
+class W64(VOTableSpecWarning):
+    """
+    The VOTable in a VOParquet file must have one FIELD for each Parquet
+    column. When they do not, the FIELDs are made from the Parquet columns.
+
+    **References**: `VOParquet 1.0, section 2.3
+    <https://www.ivoa.net/documents/Notes/VOParquet/20250116/NOTE-voparquet-1.0-20250116.html#tth_sEc2.3>`__
+    """
+
+    message_template = (
+        "VOTable has {} FIELDs but the Parquet data has {} columns. "
+        "The FIELDs are made from the Parquet schema instead"
+    )
+    default_args = ("", "")
+
+
 class E01(VOWarning, ValueError):
     """Invalid size specifier for a field.
 

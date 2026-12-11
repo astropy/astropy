@@ -27,6 +27,12 @@ from astropy.utils.xml.writer import XMLWriter
 
 from . import converters, util, xmlutil
 from . import ucd as ucd_mod
+from ._arrow import (
+    column_to_numpy,
+    describe_type,
+    field_can_hold,
+    votable_datatype_and_arraysize,
+)
 from .exceptions import (
     E06,
     E08,
@@ -84,6 +90,8 @@ from .exceptions import (
     W56,
     W57,
     W59,
+    W63,
+    W64,
     vo_raise,
     vo_reraise,
     vo_warn,
@@ -3424,6 +3432,100 @@ class TableElement(
         if array.dtype != self.array.dtype:
             warn_or_raise(W56, W56, (), self._config, self._pos)
 
+        return array
+
+    def _read_arrow(self, parquet_file, colnumbers=None):
+        """
+        Read a `pyarrow.parquet.ParquetFile` and return the array.
+        ``colnumbers`` are the sorted positions of the FIELDs to read, or None
+        for all of them.
+        """
+        schema = parquet_file.schema_arrow
+        self._match_fields(schema, colnumbers)
+
+        if colnumbers is None:
+            arrow_table = parquet_file.read()
+        elif len(set(schema.names)) == len(schema.names):
+            names = [schema.names[i] for i in colnumbers]
+            arrow_table = parquet_file.read(columns=names)
+        else:
+            # pyarrow reads a repeated name as its first column.
+            arrow_table = parquet_file.read().select(colnumbers)
+        return self._array_from_arrow(arrow_table, colnumbers)
+
+    def _match_fields(self, schema, colnumbers):
+        """
+        Match the FIELDs with the Parquet ``schema``, which is the source
+        of truth. If the counts are the same, correct the FIELDs that cannot
+        hold their column. If they differ, make new FIELDs from the schema.
+
+        If the counts differ and ``colnumbers`` is given, there is no way to
+        tell which Parquet columns were asked for, so raise a ValueError.
+        """
+        if len(self.all_fields) == len(schema):
+            self._correct_fields(schema)
+        elif colnumbers is None:
+            self._fields_from_schema(schema)
+        else:
+            raise ValueError(
+                "Cannot select columns: the FIELDs do not match the Parquet columns"
+            )
+
+    def _correct_fields(self, schema):
+        """
+        Change the datatype and arraysize of each FIELD to match the
+        same Parquet column.
+        """
+        for field, column in zip(self.all_fields, schema):
+            if field_can_hold(field, column.type):
+                continue
+            datatype, arraysize = votable_datatype_and_arraysize(column.type)
+            old = describe_type(field.datatype, field.arraysize)
+            new = describe_type(datatype, arraysize)
+            warn_or_raise(
+                W63, W63, (field.name, old, column.type, new), self._config, self._pos
+            )
+            field.datatype = datatype
+            field.arraysize = arraysize
+            field._setup(self._config, self._pos)
+
+    def _fields_from_schema(self, schema):
+        """Replace the FIELDs with ones made from the Parquet ``schema``."""
+        warn_or_raise(
+            W64, W64, (len(self.all_fields), len(schema)), self._config, self._pos
+        )
+        del self._fields[:]
+        del self._all_fields[:]
+        for column in schema:
+            datatype, arraysize = votable_datatype_and_arraysize(column.type)
+            field = Field(
+                self._votable,
+                name=column.name,
+                datatype=datatype,
+                arraysize=arraysize,
+                config=self._config,
+                pos=self._pos,
+            )
+            self._fields.append(field)
+        Field.uniqify_names(self.all_fields)
+
+    def _array_from_arrow(self, arrow_table, colnumbers=None):
+        """
+        Create the array and fill it from ``arrow_table``, which has one
+        column for each FIELD in ``colnumbers``. These must be sorted and
+        unique, as `create_arrays` keeps FIELD order.
+        """
+        if colnumbers is None:
+            colnumbers = range(len(self.all_fields))
+
+        self.create_arrays(nrows=arrow_table.num_rows, colnumbers=colnumbers)
+        array = self.array
+        for name, column, i in zip(array.dtype.names, arrow_table.columns, colnumbers):
+            data, mask = column_to_numpy(
+                column, self.all_fields[i], self._config, self._pos
+            )
+            array[name] = data
+            array.mask[name] = mask
         return array
 
     def to_xml(self, w, **kwargs):
