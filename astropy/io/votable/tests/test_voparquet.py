@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from astropy.io.votable import is_voparquet, parse_voparquet
-from astropy.io.votable.exceptions import W32, W33, W42, W46, W63, W64
+from astropy.io.votable.exceptions import W32, W33, W37, W42, W46, W63, W64
 from astropy.io.votable.table import parse
 
 pa = pytest.importorskip("pyarrow")
@@ -513,6 +513,72 @@ def test_is_voparquet_not_seekable(datalink_file):
     assert not is_voparquet(Stream())
 
 
+def remote_votable(tmp_path, fields, arrow_table, encoding=None):
+    out = io.BytesIO()
+    pq.write_table(arrow_table, out)
+    content = out.getvalue()
+    if encoding == "gzip":
+        import gzip
+
+        content = gzip.compress(content)
+    elif encoding == "base64":
+        import base64
+
+        content = base64.b64encode(content)
+    (tmp_path / "data.parquet").write_bytes(content)
+
+    stream = '<STREAM href="file:data.parquet"'
+    if encoding:
+        stream += f' encoding="{encoding}"'
+    data = f'<DATA><PARQUET type="VOTable-remote-file">{stream}/></PARQUET></DATA>'
+    filename = tmp_path / "table.xml"
+    filename.write_bytes(votable(fields, data))
+    return str(filename)
+
+
+@pytest.mark.parametrize("encoding", [None, "gzip", "base64"])
+def test_remote_parquet_columns(tmp_path, encoding):
+    fields = '<FIELD ID="a" name="a" datatype="int"/><FIELD ID="b" name="b" datatype="double"/>'
+    arrow_table = pa.table(
+        {"a": pa.array([1, None], pa.int32()), "b": pa.array([0.5, 1.5])}
+    )
+    filename = remote_votable(tmp_path, fields, arrow_table, encoding)
+
+    array = parse(filename).get_first_table().array
+    assert array["a"].mask.tolist() == [False, True]
+    assert array["b"].tolist() == [0.5, 1.5]
+
+    array = parse(filename, columns=["b"]).get_first_table().array
+    assert array.dtype.names == ("b",)
+    assert array["b"].tolist() == [0.5, 1.5]
+
+
+def test_remote_parquet_unknown_encoding(tmp_path):
+    fields = '<FIELD ID="a" name="a" datatype="int"/>'
+    filename = remote_votable(tmp_path, fields, pa.table({"a": [1]}), "bzip2")
+    with pytest.raises(NotImplementedError, match="Unknown encoding type 'bzip2'"):
+        parse(filename)
+
+
+def test_remote_parquet_unreachable(tmp_path, monkeypatch):
+    import urllib.error
+    import urllib.request
+
+    def urlopen(url):
+        raise urllib.error.URLError("no network")
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    fields = '<FIELD ID="a" name="a" datatype="int"/>'
+    data = (
+        '<DATA><PARQUET type="VOTable-remote-file">'
+        '<STREAM href="https://example.org/data.parquet"/></PARQUET></DATA>'
+    )
+    filename = tmp_path / "table.xml"
+    filename.write_bytes(votable(fields, data))
+    with pytest.raises(urllib.error.URLError, match="no network"):
+        parse(str(filename))
+
+
 def test_values_null_masked():
     field = '<FIELD name="a" datatype="int"><VALUES null="-1"/></FIELD>'
     table = from_arrow(field, pa.table({"a": pa.array([1, -1], pa.int32())}))
@@ -533,3 +599,16 @@ def test_column_count_mismatch_unique_ids():
     assert table.array.dtype.names == ("x", "x_2", "y")
     names = table.to_table(use_names_over_ids=True).colnames
     assert len(set(names)) == 3
+
+
+@pytest.mark.parametrize("attrs", ['type="unknown"', ""])
+def test_remote_parquet_bad_type(tmp_path, attrs):
+    fields = '<FIELD ID="a" name="a" datatype="long"/>'
+    data = (
+        f'<DATA><PARQUET {attrs}><STREAM href="file:missing.parquet"/></PARQUET></DATA>'
+    )
+    filename = tmp_path / "table.xml"
+    filename.write_bytes(votable(fields, data))
+    with pytest.warns(W37, match="PARQUET type="):
+        table = parse(str(filename), verify="warn").get_first_table()
+    assert len(table.array) == 0

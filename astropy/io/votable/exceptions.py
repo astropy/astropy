@@ -1145,9 +1145,8 @@ class W55(VOTableSpecWarning):
 
 class W56(VOTableSpecWarning):
     """
-    The column fields as defined using ``FIELD`` elements do not match
-    those in the headers of the embedded PARQUET file.  If ``verify`` is not
-    ``'exception'``, the embedded PARQUET file will take precedence.
+    No longer raised. A mismatch between the ``FIELD`` elements and a
+    Parquet file now gives `W63` or `W64`.
     """
 
     message_template = (

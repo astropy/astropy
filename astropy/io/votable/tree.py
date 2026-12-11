@@ -87,7 +87,6 @@ from .exceptions import (
     W52,
     W53,
     W54,
-    W56,
     W57,
     W59,
     W63,
@@ -3043,11 +3042,17 @@ class TableElement(
                     self.array = self._parse_fits(iterator, extnum, config)
 
                 elif tag == "PARQUET":
-                    if (data["type"] == "VOTable-remote-file") | (
-                        data["type"] == "VOTable-remote-partition"
+                    warn_unknown_attrs("PARQUET", data.keys(), config, pos, ["type"])
+                    parquet_type = data.get("type")
+                    if parquet_type in (
+                        "VOTable-remote-file",
+                        "VOTable-remote-partition",
                     ):
-                        warn_unknown_attrs("PARQUET", data.keys(), config, pos)
-                        self.array = self._parse_parquet(iterator, config)
+                        self.array = self._parse_parquet(iterator, selected, config)
+                    else:
+                        warn_or_raise(
+                            W37, W37, f"PARQUET type={parquet_type}", config, pos
+                        )
 
                 else:
                     warn_or_raise(W37, W37, tag, config, pos)
@@ -3363,12 +3368,12 @@ class TableElement(
 
         return array
 
-    def _parse_parquet(self, iterator, config):
+    def _parse_parquet(self, iterator, colnumbers, config):
         """
         Functionality to parse parquet files that are embedded
         in VOTables.
         """
-        from astropy.table import Table
+        import pyarrow.parquet as pq
 
         for start, tag, data, pos in iterator:
             if tag == "STREAM":
@@ -3396,43 +3401,46 @@ class TableElement(
                 self._pos,
             )
 
+        with (
+            self._open_parquet_stream(href, encoding, config) as source,
+            pq.ParquetFile(source) as parquet_file,
+        ):
+            return self._read_arrow(parquet_file, colnumbers)
+
+    def _open_parquet_stream(self, href, encoding, config):
+        """
+        Open the Parquet file at ``href`` as a seekable binary file, which
+        pyarrow needs.
+        """
         try:
+            fd = urllib.request.urlopen(href)
+        except urllib.error.URLError:
             # Hack to keep windows working
-            try:
-                fd = urllib.request.urlopen(href)
-            except urllib.error.URLError:
-                # Hack to keep windows working
-                if href.startswith("file://"):
-                    fd = urllib.request.urlopen(f"file:{href[7:]}")
-                # Relative path to parquet part should be relative from the votable
-                elif href.startswith("file:"):
-                    parquet = os.path.join(
-                        os.path.dirname(config["filename"]), href[5:]
-                    )
-                    fd = urllib.request.urlopen(f"file:{parquet}")
+            if href.startswith("file://"):
+                fd = urllib.request.urlopen(f"file:{href[7:]}")
+            # Relative path to parquet part should be relative from the votable
+            elif href.startswith("file:"):
+                parquet = os.path.join(os.path.dirname(config["filename"]), href[5:])
+                fd = urllib.request.urlopen(f"file:{parquet}")
+            else:
+                raise
 
-            if encoding is not None:
-                if encoding == "gzip":
-                    fd = gzip.GzipFile(href, "r", fileobj=fd)
-                elif encoding == "base64":
-                    fd = codecs.EncodedFile(fd, "base64")
-                else:
-                    vo_raise(
-                        NotImplementedError,
-                        f"Unknown encoding type '{encoding}'",
-                        self._config,
-                        self._pos,
-                    )
+        if encoding is None and fd.seekable():
+            return fd
 
-            array = Table.read(fd, format="parquet")
-        finally:
-            if hasattr(fd, "close"):
-                fd.close()
-
-        if array.dtype != self.array.dtype:
-            warn_or_raise(W56, W56, (), self._config, self._pos)
-
-        return array
+        with fd:
+            if encoding is None:
+                return io.BytesIO(fd.read())
+            if encoding == "gzip":
+                return io.BytesIO(gzip.decompress(fd.read()))
+            if encoding == "base64":
+                return io.BytesIO(base64.b64decode(fd.read()))
+            vo_raise(
+                NotImplementedError,
+                f"Unknown encoding type '{encoding}'",
+                self._config,
+                self._pos,
+            )
 
     def _read_arrow(self, parquet_file, colnumbers=None):
         """
