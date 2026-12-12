@@ -17,7 +17,7 @@ from numpy.testing import assert_array_equal
 
 from astropy import table
 from astropy import units as u
-from astropy.coordinates import SkyCoord
+from astropy.coordinates import SkyCoord, StokesCoord
 from astropy.io import fits
 from astropy.table import (
     Column,
@@ -1632,20 +1632,147 @@ def test_sort_masked_object_key(make_col, mask, expected):
     assert_array_equal(t.argsort(["a", "b"]), expected)
 
 
-@pytest.mark.parametrize(
-    "data, mask",
-    [
-        (np.array([[1, 2], [0, 1], [3, 0]]), [[0, 0], [1, 0], [0, 0]]),
-        (np.zeros(3, dtype=[("x", "i8"), ("y", "f8", (2,))]), False),
-    ],
-    ids=["2-d", "structured with 2-d field"],
-)
-def test_sort_masked_multidim_key_not_sortable(data, mask):
-    """A multidimensional Masked key would give a 2-d index array (see #21039)."""
-    t = Table({"a": Masked(data, mask=mask), "b": [1, 2, 3]})
-    for keys in ("a", ["a", "b"], ["b", "a"]):
-        with pytest.raises(TypeError, match="column 'a' is not sortable"):
-            t.argsort(keys)
+@pytest.mark.parametrize("make_col", [MaskedColumn, Masked])
+def test_sort_masked_multidim_key(make_col):
+    """Multidimensional masked keys compare element-by-element with masked last."""
+    data = np.array([[1, 2], [0, 1], [3, 0], [1, 1]])
+    mask = np.array([[0, 0], [1, 0], [0, 0], [0, 1]])
+    t = Table({"a": make_col(data, mask=mask), "b": [4, 3, 2, 1]})
+    assert_array_equal(t.argsort("a"), [0, 3, 2, 1])
+    assert_array_equal(t.argsort(["a", "b"]), [0, 3, 2, 1])
+    assert_array_equal(t.argsort(["b", "a"]), [3, 2, 1, 0])
+    assert_array_equal(t.argsort("a", reverse=True), [1, 2, 3, 0])
+
+    # Leading element fully masked breaks ties on subsequent elements
+    data_all = np.array([[9, 2], [0, 5], [1, 1]])
+    mask_all = np.array([[1, 0], [1, 1], [1, 0]])
+    t_all = Table({"a": make_col(data_all, mask=mask_all)})
+    assert_array_equal(t_all.argsort("a"), [2, 0, 1])
+
+
+@pytest.mark.parametrize("make_col", [MaskedColumn, Masked])
+def test_sort_masked_structured_multidim_field(make_col):
+    """Structured keys with 2-D fields and masks sort row-by-row."""
+    dtype = np.dtype([("x", "i8"), ("y", "f8", (2,))])
+    data = np.array(
+        [(1, [2.0, 1.0]), (1, [1.0, 2.0]), (1, [1.0, 2.0]), (0, [0.0, 0.0])],
+        dtype=dtype,
+    )
+    mask = np.zeros(4, dtype=[("x", "?"), ("y", "?", (2,))])
+    mask["y"][1, 1] = True
+    t = Table({"a": make_col(data, mask=mask), "b": [1, 2, 3, 4]})
+    assert_array_equal(t.argsort("a"), [3, 2, 1, 0])
+    assert_array_equal(t.argsort(["a", "b"]), [3, 2, 1, 0])
+
+
+def test_sort_multidim_key_columns():
+    """Regression test for #21039: multidimensional key columns sort rows."""
+    t = Table(
+        {
+            "a": np.array([[2, 1], [1, 5], [1, 2], [0, 9]]),
+            "b": [1, 2, 3, 4],
+            "c": [1, 1, 1, 1],
+        }
+    )
+    assert_array_equal(t.argsort("a"), [3, 2, 1, 0])
+    assert_array_equal(t.argsort(["a", "b"]), [3, 2, 1, 0])
+    assert_array_equal(t.argsort(["c", "a"]), [3, 2, 1, 0])
+    assert_array_equal(t.argsort(), [3, 2, 1, 0])
+    assert_array_equal(t.argsort("a", reverse=True), [0, 1, 2, 3])
+    t.sort("a")
+    assert_array_equal(t["b"], [4, 3, 2, 1])
+
+    # 3-D and (N, 1) columns
+    t3 = Table({"a": np.arange(8).reshape(4, 2, 1)[::-1], "b": [4, 3, 2, 1]})
+    assert_array_equal(t3.argsort("a"), [3, 2, 1, 0])
+    t1 = Table({"a": np.array([[2], [0], [1]]), "b": [1, 2, 3]})
+    assert_array_equal(t1.argsort("a", kind="stable"), [1, 2, 0])
+
+
+def test_sort_multidim_quantity_and_time_keys():
+    """Multidimensional Quantity, Masked Quantity, and Time key columns sort rows."""
+    qt = QTable(
+        {
+            "q": [[2, 1], [1, 5], [1, 2], [0, 9]] * u.m,
+            "b": [1, 2, 3, 4],
+        }
+    )
+    assert_array_equal(qt.argsort("q"), [3, 2, 1, 0])
+    assert_array_equal(qt.argsort(["q", "b"]), [3, 2, 1, 0])
+    qt.sort("q")
+    assert_array_equal(qt["b"], [4, 3, 2, 1])
+
+    mq = Masked(
+        [[1, 2], [0, 1], [3, 0], [1, 1]] * u.m,
+        mask=[[0, 0], [1, 0], [0, 0], [0, 1]],
+    )
+    assert_array_equal(QTable({"q": mq}).argsort("q"), [0, 3, 2, 1])
+
+    # Time must use (jd_approx, jd_remainder) of element 0 before element 1.
+    times = Time(
+        [
+            ["2020-01-01T00:00:00", "2020-01-01T00:00:01"],
+            ["2020-01-01T00:00:00", "2020-01-01T00:00:10"],
+        ],
+        scale="utc",
+    )
+    times[0, 0] = times[0, 0] + 1 * u.ns
+    assert_array_equal(Table({"t": times}).argsort("t"), [1, 0])
+
+    # Masked 2-D Time keeps masked entries last per element.
+    mtimes = Time(
+        [
+            ["2020-01-01", "2020-01-02"],
+            ["2020-01-01", "2020-01-03"],
+            ["2019-01-01", "2021-01-01"],
+        ]
+    )
+    mtimes[0, 1] = np.ma.masked
+    assert_array_equal(Table({"t": mtimes}).argsort("t"), [2, 1, 0])
+
+
+def test_sort_structured_multidim_and_empty_keys():
+    """Structured 2-D columns sort row-by-row, and empty shapes return 1-D indices."""
+    dt = np.dtype([("x", "i8"), ("y", "f8", (2,))])
+    arr = np.array(
+        [
+            [(1, [2.0, 1.0]), (1, [1.0, 5.0])],
+            [(1, [1.0, 2.0]), (0, [9.0, 9.0])],
+            [(1, [1.0, 2.0]), (0, [8.0, 9.0])],
+            [(0, [0.0, 0.0]), (9, [0.0, 0.0])],
+        ],
+        dtype=dt,
+    )
+    assert_array_equal(Table({"s": Column(arr)}).argsort("s"), [3, 2, 1, 0])
+
+    # Nested structured field with subarray shape
+    dt_nested = np.dtype([("a", [("p", "i8"), ("q", "i8")], (2,))])
+    arr_nested = np.array(
+        [
+            ([(1, 2), (1, 0)],),
+            ([(1, 1), (1, 5)],),
+            ([(1, 9), (0, 1)],),
+            ([(0, 0), (9, 0)],),
+        ],
+        dtype=dt_nested,
+    )
+    assert_array_equal(Table({"s": Column(arr_nested)}).argsort("s"), [3, 1, 0, 2])
+
+    assert_array_equal(Table().argsort(), np.array([], dtype=np.intp))
+    assert_array_equal(
+        Table({"a": np.empty((0, 2))}).argsort("a"), np.array([], dtype=np.intp)
+    )
+    assert_array_equal(Table({"a": np.zeros((3, 0))}).argsort("a"), [0, 1, 2])
+    assert_array_equal(
+        Table({"a": np.zeros((3, 0)), "b": [2, 0, 1]}).argsort(["a", "b"]), [1, 2, 0]
+    )
+
+    st = StokesCoord([["Q", "I"], ["I", "Q"], ["I", "I"]])
+    assert_array_equal(Table({"st": st}).argsort("st"), [2, 1, 0])
+
+    sc2d = SkyCoord([[1, 2], [3, 4]], [[5, 6], [7, 8]], unit="deg,deg")
+    with pytest.raises(TypeError, match="column 'sc' is not sortable"):
+        Table({"sc": sc2d}).argsort("sc")
 
 
 def test_sort_masked_key_with_quantity_key():

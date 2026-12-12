@@ -74,12 +74,16 @@ def serialize_context_as(context):
 def _leaf_fields(arr):
     """Yield the leaf fields of a structured array, in order.
 
-    This recurses into nested structured dtypes.  An array that is not
-    structured is yielded as is.
+    This recurses into nested structured dtypes and trailing dimensions of
+    structured arrays.  An array that is not structured is yielded as is.
     """
     if arr.dtype.names:
-        for name in arr.dtype.names:
-            yield from _leaf_fields(arr[name])
+        if arr.ndim > 1:
+            for idx in np.ndindex(arr.shape[1:]):
+                yield from _leaf_fields(arr[(slice(None), *idx)])
+        else:
+            for name in arr.dtype.names:
+                yield from _leaf_fields(arr[name])
     else:
         yield arr
 

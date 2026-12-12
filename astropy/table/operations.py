@@ -1182,6 +1182,9 @@ def _get_join_sortable_arrays(
         except NotImplementedError as err:
             raise TypeError("one or more key columns are not sortable") from err
 
+        if getattr(left_col, "shape", ())[1:] != ():
+            raise ValueError(f"sort key column {key!r} must be 1-d")
+
         if len(left_sort_cols) != len(right_sort_cols):
             # Should never happen because cols are screened beforehand for compatibility
             raise RuntimeError("mismatch in sort cols lengths")

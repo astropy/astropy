@@ -2533,10 +2533,17 @@ def test_join_mixins_not_sortable(join_engine):
         table.join(t1, t2, keys="sc", engine=join_engine)
 
 
-def test_join_non_1d_key_column():
-    c1 = [[1, 2], [3, 4]]
-    c2 = [1, 2]
-    t1 = Table([c1, c2], names=["a", "b"])
+@pytest.mark.parametrize(
+    "col",
+    [
+        [[1, 2], [3, 4]],
+        Masked([[1, 2], [3, 4]], mask=False),
+        np.zeros((2, 2), dtype=[("x", "i8"), ("y", "i8")]),
+    ],
+    ids=["2d", "masked_2d", "structured_2d"],
+)
+def test_join_non_1d_key_column(col):
+    t1 = Table([col, [1, 2]], names=["a", "b"])
     t2 = t1.copy()
     with pytest.raises(ValueError, match="key column 'a' must be 1-d"):
         table.join(t1, t2, keys="a")

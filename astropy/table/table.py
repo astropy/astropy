@@ -625,6 +625,34 @@ class PprintIncludeExclude(TableAttribute):
         return ctx
 
 
+def _expand_sortable_arrays(col: Any) -> list[npt.NDArray]:
+    """Return 1-D sortable arrays for ``col``, expanding trailing dimensions."""
+    col_arrays = col.info.get_sortable_arrays()
+    col_shape = getattr(col, "shape", ())
+    if (
+        len(col_arrays) > 1
+        and len(col_shape) > 1
+        and all(arr.shape == col_shape for arr in col_arrays)
+    ):
+        # Keep all component arrays (e.g. Time jd_approx/jd_remainder) grouped
+        # per element so ties on one element use its own secondary arrays first.
+        return [
+            arr[(slice(None), *idx)]
+            for idx in np.ndindex(col_shape[1:])
+            for arr in col_arrays
+        ]
+
+    expanded = []
+    for arr in col_arrays:
+        if arr.ndim > 1:
+            expanded.extend(
+                arr[(slice(None), *idx)] for idx in np.ndindex(arr.shape[1:])
+            )
+        else:
+            expanded.append(arr)
+    return expanded
+
+
 class Table:
     """A class to represent tables of heterogeneous data.
 
@@ -3745,9 +3773,9 @@ class Table:
             The column name(s) to order the table by
         kind : {'quicksort', 'mergesort', 'heapsort', 'stable'}, optional
             Passed on to `numpy.argsort` if sorting is on a single column,
-            ignored for sorting on multiple columns (including mixin columns
-            that expand into multiple sortable arrays, like |Time|, and
-            columns with masked values).
+            ignored for sorting on multiple columns (including mixin or
+            multidimensional columns that expand into multiple sortable arrays,
+            like |Time|, and columns with masked values).
         reverse : bool
             Sort in reverse order (default=False)
 
@@ -3777,7 +3805,7 @@ class Table:
         sortable_arrays = []
         for key in key_names:
             try:
-                sortable_arrays.extend(self[key].info.get_sortable_arrays())
+                sortable_arrays.extend(_expand_sortable_arrays(self[key]))
             except NotImplementedError as err:
                 raise TypeError(f"column {key!r} is not sortable") from err
 
@@ -3802,7 +3830,9 @@ class Table:
             # np.asarray strips the mask from a Masked array.
             sort_keys.append(np.asarray(arr))
 
-        if len(sort_keys) == 1:
+        if not sort_keys:
+            idx = np.arange(len(self), dtype=np.intp)
+        elif len(sort_keys) == 1:
             kwargs = {"kind": kind} if kind else {}
             idx = np.argsort(sort_keys[0], **kwargs)
         else:

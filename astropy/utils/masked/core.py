@@ -468,14 +468,7 @@ class MaskedNDArrayInfo(MaskedInfoBase, ParentDtypeInfo):
         -------
         arrays : list of ndarray
         """
-        arrays = list(_leaf_fields(self._parent))
-        # Sorting a multidimensional array would sort the elements within each
-        # row and not the rows themselves.
-        if any(arr.ndim > 1 for arr in arrays):
-            raise NotImplementedError(
-                f"multidimensional column {self.name} is not sortable"
-            )
-        return arrays
+        return list(_leaf_fields(self._parent))
 
     def _represent_as_dict(self):
         out = super()._represent_as_dict()
