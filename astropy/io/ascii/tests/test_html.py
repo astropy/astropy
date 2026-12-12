@@ -1,906 +1,547 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
+"""An extensible HTML table reader and writer.
 
+html.py:
+  Classes to read and write HTML tables
+
+`BeautifulSoup <https://www.crummy.com/software/BeautifulSoup/>`_
+must be installed to read HTML tables.
 """
-This module tests some of the methods related to the ``HTML``
-reader/writer and aims to document its functionality.
 
-Requires `BeautifulSoup <http://www.crummy.com/software/BeautifulSoup/>`_
-to be installed.
-"""
+import warnings
+from copy import deepcopy
 
-import os
-from io import StringIO
-from pathlib import Path
+from astropy.table import Column
+from astropy.utils.compat.optional_deps import HAS_BS4
+from astropy.utils.xml import writer
 
-import numpy as np
-import pytest
-
-from astropy.io import ascii
-from astropy.io.ascii import core, html
-from astropy.table import Table
-from astropy.utils.compat.optional_deps import HAS_BLEACH, HAS_BS4
-
-from .common import setup_function, teardown_function  # noqa: F401
-
-if HAS_BS4:
-    from bs4 import BeautifulSoup, FeatureNotFound
+from . import core
 
 
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_soupstring():
+class SoupString(str):
     """
-    Test to make sure the class SoupString behaves properly.
+    Allows for strings to hold BeautifulSoup data.
     """
 
-    soup = BeautifulSoup(
-        "<html><head></head><body><p>foo</p></body></html>", "html.parser"
-    )
-    soup_str = html.SoupString(soup)
-    assert isinstance(soup_str, str)
-    assert isinstance(soup_str, html.SoupString)
-    assert soup_str == "<html><head></head><body><p>foo</p></body></html>"
-    assert soup_str.soup is soup
+    def __new__(cls, *args, **kwargs):
+        return str.__new__(cls, *args, **kwargs)
+
+    def __init__(self, val):
+        self.soup = val
 
 
-def test_listwriter():
+class ListWriter:
     """
-    Test to make sure the class ListWriter behaves properly.
+    Allows for XMLWriter to write to a list instead of a file.
     """
 
-    lst = []
-    writer = html.ListWriter(lst)
+    def __init__(self, out):
+        self.out = out
 
-    for i in range(5):
-        writer.write(i)
-    for ch in "abcde":
-        writer.write(ch)
-
-    assert lst == [0, 1, 2, 3, 4, "a", "b", "c", "d", "e"]
+    def write(self, data):
+        self.out.append(data)
 
 
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_identify_table():
+def identify_table(soup, htmldict, numtable):
     """
-    Test to make sure that identify_table() returns whether the
-    given BeautifulSoup tag is the correct table to process.
+    Checks whether the given BeautifulSoup tag is the table
+    the user intends to process.
+    """
+    if soup is None or soup.name != "table":
+        return False  # Tag is not a <table>
+
+    elif "table_id" not in htmldict:
+        return numtable == 1
+    table_id = htmldict["table_id"]
+
+    if isinstance(table_id, str):
+        return "id" in soup.attrs and soup["id"] == table_id
+    elif isinstance(table_id, int):
+        return table_id == numtable
+
+    # Return False if an invalid parameter is given
+    return False
+
+
+class HTMLInputter(core.BaseInputter):
+    """
+    Input lines of HTML in a valid form.
+
+    This requires `BeautifulSoup
+    <http://www.crummy.com/software/BeautifulSoup/>`_ to be installed.
     """
 
-    # Should return False on non-<table> tags and None
-    soup = BeautifulSoup("<html><body></body></html>", "html.parser")
-    assert html.identify_table(soup, {}, 0) is False
-    assert html.identify_table(None, {}, 0) is False
-
-    soup = BeautifulSoup(
-        '<table id="foo"><tr><th>A</th></tr><tr><td>B</td></tr></table>',
-        "html.parser",
-    ).table
-    assert html.identify_table(soup, {}, 2) is False
-    assert html.identify_table(soup, {}, 1) is True  # Default index of 1
-
-    # Same tests, but with explicit parameter
-    assert html.identify_table(soup, {"table_id": 2}, 1) is False
-    assert html.identify_table(soup, {"table_id": 1}, 1) is True
-
-    # Test identification by string ID
-    assert html.identify_table(soup, {"table_id": "bar"}, 1) is False
-    assert html.identify_table(soup, {"table_id": "foo"}, 1) is True
-
-
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_missing_data():
-    """
-    Test reading a table with missing data
-    """
-    # First with default where blank => '0'
-    table_in = [
-        "<table>",
-        "<tr><th>A</th></tr>",
-        "<tr><td></td></tr>",
-        "<tr><td>1</td></tr>",
-        "</table>",
-    ]
-    dat = Table.read(table_in, format="ascii.html")
-    assert dat.masked is False
-    assert np.all(dat["A"].mask == [True, False])
-    assert dat["A"].dtype.kind == "i"
-
-    # Now with a specific value '...' => missing
-    table_in = [
-        "<table>",
-        "<tr><th>A</th></tr>",
-        "<tr><td>...</td></tr>",
-        "<tr><td>1</td></tr>",
-        "</table>",
-    ]
-    dat = Table.read(table_in, format="ascii.html", fill_values=[("...", "0")])
-    assert dat.masked is False
-    assert np.all(dat["A"].mask == [True, False])
-    assert dat["A"].dtype.kind == "i"
-
-
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_rename_cols():
-    """
-    Test reading a table and renaming cols
-    """
-    table_in = [
-        "<table>",
-        "<tr><th>A</th> <th>B</th></tr>",
-        "<tr><td>1</td><td>2</td></tr>",
-        "</table>",
-    ]
-
-    # Swap column names
-    dat = Table.read(table_in, format="ascii.html", names=["B", "A"])
-    assert dat.colnames == ["B", "A"]
-    assert len(dat) == 1
-
-    # Swap column names and only include A (the renamed version)
-    dat = Table.read(
-        table_in, format="ascii.html", names=["B", "A"], include_names=["A"]
-    )
-    assert dat.colnames == ["A"]
-    assert len(dat) == 1
-    assert np.all(dat["A"] == 2)
-
-
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_no_names():
-    """
-    Test reading a table with no column header
-    """
-    table_in = ["<table>", "<tr><td>1</td></tr>", "<tr><td>2</td></tr>", "</table>"]
-    dat = Table.read(table_in, format="ascii.html")
-    assert dat.colnames == ["col1"]
-    assert len(dat) == 2
-
-    dat = Table.read(table_in, format="ascii.html", names=["a"])
-    assert dat.colnames == ["a"]
-    assert len(dat) == 2
-
-
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_identify_table_fail():
-    """
-    Raise an exception with an informative error message if table_id
-    is not found.
-    """
-    table_in = ['<table id="foo"><tr><th>A</th></tr>', "<tr><td>B</td></tr></table>"]
-
-    with pytest.raises(core.InconsistentTableError) as err:
-        Table.read(
-            table_in, format="ascii.html", htmldict={"table_id": "bad_id"}, guess=False
-        )
-    assert err.match("ERROR: HTML table id 'bad_id' not found$")
-
-    with pytest.raises(core.InconsistentTableError) as err:
-        Table.read(table_in, format="ascii.html", htmldict={"table_id": 3}, guess=False)
-    assert err.match("ERROR: HTML table number 3 not found$")
-
-
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_backend_parsers():
-    """
-    Make sure the user can specify which back-end parser to use
-    and that an error is raised if the parser is invalid.
-    """
-    for parser in ("lxml", "xml", "html.parser", "html5lib"):
-        try:
-            Table.read(
-                "data/html2.html",
-                format="ascii.html",
-                htmldict={"parser": parser},
-                guess=False,
+    def process_lines(self, lines):
+        """
+        Convert the given input into a list of SoupString rows
+        for further processing.
+        """
+        if not HAS_BS4:
+            raise core.OptionalTableImportError(
+                "BeautifulSoup must be installed to read HTML tables"
             )
-        except FeatureNotFound:
-            if parser == "html.parser":
-                raise
-            # otherwise ignore if the dependency isn't present
+        from bs4 import BeautifulSoup
 
-    # reading should fail if the parser is invalid
-    with pytest.raises(FeatureNotFound):
-        Table.read(
-            "data/html2.html",
-            format="ascii.html",
-            htmldict={"parser": "foo"},
-            guess=False,
-        )
+        if "parser" not in self.html:
+            with warnings.catch_warnings():
+                # Ignore bs4 parser warning #4550.
+                warnings.filterwarnings(
+                    "ignore", ".*no parser was explicitly specified.*"
+                )
+                soup = BeautifulSoup("\n".join(lines))
+        else:  # use a custom backend parser
+            soup = BeautifulSoup("\n".join(lines), self.html["parser"])
+        tables = soup.find_all("table")
+        for i, possible_table in enumerate(tables):
+            if identify_table(possible_table, self.html, i + 1):
+                table = possible_table  # Find the correct table
+                break
+        else:
+            if isinstance(self.html["table_id"], int):
+                err_descr = f"number {self.html['table_id']}"
+            else:
+                err_descr = f"id '{self.html['table_id']}'"
+            raise core.InconsistentTableError(
+                f"ERROR: HTML table {err_descr} not found"
+            )
+
+        # Get all table rows
+        return [SoupString(x) for x in table.find_all("tr")]
 
 
-@pytest.mark.skipif(HAS_BS4, reason="requires no BeautifulSoup4")
-def test_htmlinputter_no_bs4():
+# HTML5 limits colspan to 1..1000; browsers clamp values outside that range.
+MAX_COLSPAN = 1000
+
+
+class HTMLSplitter(core.BaseSplitter):
     """
-    This should return an OptionalTableImportError if BeautifulSoup
-    is not installed.
-    """
-
-    inputter = html.HTMLInputter()
-    with pytest.raises(core.OptionalTableImportError):
-        inputter.process_lines([])
-
-
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_htmlinputter():
-    """
-    Test to ensure that HTMLInputter correctly converts input
-    into a list of SoupStrings representing table elements.
-    """
-
-    f = "data/html.html"
-    with open(f) as fd:
-        table = fd.read()
-
-    inputter = html.HTMLInputter()
-    inputter.html = {}
-
-    # In absence of table_id, defaults to the first table
-    expected = [
-        "<tr><th>Column 1</th><th>Column 2</th><th>Column 3</th></tr>",
-        "<tr><td>1</td><td>a</td><td>1.05</td></tr>",
-        "<tr><td>2</td><td>b</td><td>2.75</td></tr>",
-        "<tr><td>3</td><td>c</td><td>-1.25</td></tr>",
-    ]
-    assert [str(x) for x in inputter.get_lines(table)] == expected
-
-    # Should raise an InconsistentTableError if the table is not found
-    inputter.html = {"table_id": 4}
-    with pytest.raises(core.InconsistentTableError):
-        inputter.get_lines(table)
-
-    # Identification by string ID
-    inputter.html["table_id"] = "second"
-    expected = [
-        "<tr><th>Column A</th><th>Column B</th><th>Column C</th></tr>",
-        "<tr><td>4</td><td>d</td><td>10.5</td></tr>",
-        "<tr><td>5</td><td>e</td><td>27.5</td></tr>",
-        "<tr><td>6</td><td>f</td><td>-12.5</td></tr>",
-    ]
-    assert [str(x) for x in inputter.get_lines(table)] == expected
-
-    # Identification by integer index
-    inputter.html["table_id"] = 3
-    expected = [
-        "<tr><th>C1</th><th>C2</th><th>C3</th></tr>",
-        "<tr><td>7</td><td>g</td><td>105.0</td></tr>",
-        "<tr><td>8</td><td>h</td><td>275.0</td></tr>",
-        "<tr><td>9</td><td>i</td><td>-125.0</td></tr>",
-    ]
-    assert [str(x) for x in inputter.get_lines(table)] == expected
-
-
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_htmlsplitter():
-    """
-    Test to make sure that HTMLSplitter correctly inputs lines
-    of type SoupString to return a generator that gives all
-    header and data elements.
+    Split HTML table data.
     """
 
-    splitter = html.HTMLSplitter()
+    def __call__(self, lines):
+        """
+        Return HTML data from lines as a generator.
+        """
+        for line in lines:
+            if not isinstance(line, SoupString):
+                raise TypeError("HTML lines should be of type SoupString")
+            soup = line.soup
+            header_elements = soup.find_all("th")
+            if header_elements:
+                # Return multicolumns as tuples for HTMLHeader handling
+                yield [
+                    (el.text.strip(), el["colspan"])
+                    if el.has_attr("colspan")
+                    else el.text.strip()
+                    for el in header_elements
+                ]
+            data_elements = soup.find_all("td")
+            if data_elements:
+                yield [el.text.strip() for el in data_elements]
+        if len(lines) == 0:
+            raise core.InconsistentTableError(
+                "HTML tables must contain data in a <table> tag"
+            )
 
-    lines = [
-        html.SoupString(
-            BeautifulSoup(
-                "<table><tr><th>Col 1</th><th>Col 2</th></tr></table>", "html.parser"
-            ).tr
-        ),
-        html.SoupString(
-            BeautifulSoup(
-                "<table><tr><td>Data 1</td><td>Data 2</td></tr></table>", "html.parser"
-            ).tr
-        ),
-    ]
-    expected_data = [["Col 1", "Col 2"], ["Data 1", "Data 2"]]
-    assert list(splitter(lines)) == expected_data
 
-    # Make sure the presence of a non-SoupString triggers a TypeError
-    lines.append("<tr><td>Data 3</td><td>Data 4</td></tr>")
-    with pytest.raises(TypeError):
-        list(splitter(lines))
-
-    # Make sure that passing an empty list triggers an error
-    with pytest.raises(core.InconsistentTableError):
-        list(splitter([]))
-
-
-@pytest.mark.parametrize(
-    "get_table",
-    [
-        os.fspath,
-        Path,
-        lambda path: Path(path).read_text(),
-    ],
-)
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_htmlheader_start(get_table):
+class HTMLOutputter(core.TableOutputter):
     """
-    Test to ensure that the start_line method of HTMLHeader
-    returns the first line of header data. Uses t/html.html
-    for sample input.
+    Output the HTML data as an ``astropy.table.Table`` object.
+
+    This subclass allows for the final table to contain
+    multidimensional columns (defined using the colspan attribute
+    of <th>).
     """
 
-    table_file = "data/html.html"
-    table = get_table(table_file)
-
-    inputter = html.HTMLInputter()
-    inputter.html = {}
-    header = html.HTMLHeader()
-
-    lines = inputter.get_lines(table)
-    assert (
-        str(lines[header.start_line(lines)])
-        == "<tr><th>Column 1</th><th>Column 2</th><th>Column 3</th></tr>"
-    )
-    inputter.html["table_id"] = "second"
-    lines = inputter.get_lines(table)
-    assert (
-        str(lines[header.start_line(lines)])
-        == "<tr><th>Column A</th><th>Column B</th><th>Column C</th></tr>"
-    )
-    inputter.html["table_id"] = 3
-    lines = inputter.get_lines(table)
-    assert (
-        str(lines[header.start_line(lines)])
-        == "<tr><th>C1</th><th>C2</th><th>C3</th></tr>"
-    )
-
-    # start_line should return None if no valid header is found
-    lines = [
-        html.SoupString(
-            BeautifulSoup("<table><tr><td>Data</td></tr></table>", "html.parser").tr
-        ),
-        html.SoupString(BeautifulSoup("<p>Text</p>", "html.parser").p),
-    ]
-    assert header.start_line(lines) is None
-
-    # Should raise an error if a non-SoupString is present
-    lines.append("<tr><th>Header</th></tr>")
-    with pytest.raises(TypeError):
-        header.start_line(lines)
-
-
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_htmldata():
-    """
-    Test to ensure that the start_line and end_lines methods
-    of HTMLData returns the first line of table data. Uses
-    t/html.html for sample input.
-    """
-
-    f = "data/html.html"
-    with open(f) as fd:
-        table = fd.read()
-
-    inputter = html.HTMLInputter()
-    inputter.html = {}
-    data = html.HTMLData()
-
-    lines = inputter.get_lines(table)
-    assert (
-        str(lines[data.start_line(lines)])
-        == "<tr><td>1</td><td>a</td><td>1.05</td></tr>"
-    )
-    # end_line returns the index of the last data element + 1
-    assert (
-        str(lines[data.end_line(lines) - 1])
-        == "<tr><td>3</td><td>c</td><td>-1.25</td></tr>"
-    )
-
-    inputter.html["table_id"] = "second"
-    lines = inputter.get_lines(table)
-    assert (
-        str(lines[data.start_line(lines)])
-        == "<tr><td>4</td><td>d</td><td>10.5</td></tr>"
-    )
-    assert (
-        str(lines[data.end_line(lines) - 1])
-        == "<tr><td>6</td><td>f</td><td>-12.5</td></tr>"
-    )
-
-    inputter.html["table_id"] = 3
-    lines = inputter.get_lines(table)
-    assert (
-        str(lines[data.start_line(lines)])
-        == "<tr><td>7</td><td>g</td><td>105.0</td></tr>"
-    )
-    assert (
-        str(lines[data.end_line(lines) - 1])
-        == "<tr><td>9</td><td>i</td><td>-125.0</td></tr>"
-    )
-
-    # start_line should raise an error if no table data exists
-    lines = [
-        html.SoupString(BeautifulSoup("<div></div>", "html.parser").div),
-        html.SoupString(BeautifulSoup("<p>Text</p>", "html.parser").p),
-    ]
-    with pytest.raises(core.InconsistentTableError):
-        data.start_line(lines)
-
-    # end_line should return None if no table data exists
-    assert data.end_line(lines) is None
-
-    # Should raise an error if a non-SoupString is present
-    lines.append("<tr><td>Data</td></tr>")
-    with pytest.raises(TypeError):
-        data.start_line(lines)
-    with pytest.raises(TypeError):
-        data.end_line(lines)
-
-
-def test_multicolumn_write():
-    """
-    Test to make sure that the HTML writer writes multidimensional
-    columns (those with iterable elements) using the colspan
-    attribute of <th>.
-    """
-
-    col1 = [1, 2, 3]
-    col2 = [(1.0, 1.0), (2.0, 2.0), (3.0, 3.0)]
-    col3 = [("a", "a", "a"), ("b", "b", "b"), ("c", "c", "c")]
-    table = Table([col1, col2, col3], names=("C1", "C2", "C3"))
-    expected = """\
-<html>
- <head>
-  <meta charset="utf-8"/>
-  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
- </head>
- <body>
-  <table>
-   <thead>
-    <tr>
-     <th>C1</th>
-     <th colspan="2">C2</th>
-     <th colspan="3">C3</th>
-    </tr>
-   </thead>
-   <tr>
-    <td>1</td>
-    <td>1.0</td>
-    <td>1.0</td>
-    <td>a</td>
-    <td>a</td>
-    <td>a</td>
-   </tr>
-   <tr>
-    <td>2</td>
-    <td>2.0</td>
-    <td>2.0</td>
-    <td>b</td>
-    <td>b</td>
-    <td>b</td>
-   </tr>
-   <tr>
-    <td>3</td>
-    <td>3.0</td>
-    <td>3.0</td>
-    <td>c</td>
-    <td>c</td>
-    <td>c</td>
-   </tr>
-  </table>
- </body>
-</html>
-    """
-    out = html.HTML().write(table)[0].strip()
-    assert out == expected.strip()
-
-
-@pytest.mark.skipif(not HAS_BLEACH, reason="requires bleach")
-def test_multicolumn_write_escape():
-    """
-    Test to make sure that the HTML writer writes multidimensional
-    columns (those with iterable elements) using the colspan
-    attribute of <th>.
-    """
-
-    col1 = [1, 2, 3]
-    col2 = [(1.0, 1.0), (2.0, 2.0), (3.0, 3.0)]
-    col3 = [("<a></a>", "<a></a>", "a"), ("<b></b>", "b", "b"), ("c", "c", "c")]
-    table = Table([col1, col2, col3], names=("C1", "C2", "C3"))
-    expected = """\
-<html>
- <head>
-  <meta charset="utf-8"/>
-  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
- </head>
- <body>
-  <table>
-   <thead>
-    <tr>
-     <th>C1</th>
-     <th colspan="2">C2</th>
-     <th colspan="3">C3</th>
-    </tr>
-   </thead>
-   <tr>
-    <td>1</td>
-    <td>1.0</td>
-    <td>1.0</td>
-    <td><a></a></td>
-    <td><a></a></td>
-    <td>a</td>
-   </tr>
-   <tr>
-    <td>2</td>
-    <td>2.0</td>
-    <td>2.0</td>
-    <td><b></b></td>
-    <td>b</td>
-    <td>b</td>
-   </tr>
-   <tr>
-    <td>3</td>
-    <td>3.0</td>
-    <td>3.0</td>
-    <td>c</td>
-    <td>c</td>
-    <td>c</td>
-   </tr>
-  </table>
- </body>
-</html>
-    """
-    out = html.HTML(htmldict={"raw_html_cols": "C3"}).write(table)[0].strip()
-    assert out == expected.strip()
-
-
-def test_write_no_multicols():
-    """
-    Test to make sure that the HTML writer will not use
-    multi-dimensional columns if the multicol parameter
-    is False.
-    """
-
-    col1 = [1, 2, 3]
-    col2 = [(1.0, 1.0), (2.0, 2.0), (3.0, 3.0)]
-    col3 = [("a", "a", "a"), ("b", "b", "b"), ("c", "c", "c")]
-    table = Table([col1, col2, col3], names=("C1", "C2", "C3"))
-    expected = """\
-<html>
- <head>
-  <meta charset="utf-8"/>
-  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
- </head>
- <body>
-  <table>
-   <thead>
-    <tr>
-     <th>C1</th>
-     <th>C2</th>
-     <th>C3</th>
-    </tr>
-   </thead>
-   <tr>
-    <td>1</td>
-    <td>1.0 .. 1.0</td>
-    <td>a .. a</td>
-   </tr>
-   <tr>
-    <td>2</td>
-    <td>2.0 .. 2.0</td>
-    <td>b .. b</td>
-   </tr>
-   <tr>
-    <td>3</td>
-    <td>3.0 .. 3.0</td>
-    <td>c .. c</td>
-   </tr>
-  </table>
- </body>
-</html>
-    """
-    assert html.HTML({"multicol": False}).write(table)[0].strip() == expected.strip()
-
-
-def test_write_table_only():
-    """
-    Test that the table_only option writes just the <table> element (#21066).
-    """
-    table = Table([[1, 2], ["a", "b"]], names=("C1", "C2"))
-    expected = """\
-<table class="cls" id="mytable">
- <thead>
-  <tr>
-   <th>C1</th>
-   <th>C2</th>
-  </tr>
- </thead>
- <tr>
-  <td>1</td>
-  <td>a</td>
- </tr>
- <tr>
-  <td>2</td>
-  <td>b</td>
- </tr>
-</table>
-"""
-    htmldict = {"table_only": True, "table_id": "mytable", "table_class": "cls"}
-    out = StringIO()
-    table.write(out, format="ascii.html", htmldict=htmldict)
-    assert out.getvalue().strip() == expected.strip()
-
-    # The table element is identical to the one embedded in the full page
-    full = StringIO()
-    htmldict["table_only"] = False
-    table.write(full, format="ascii.html", htmldict=htmldict)
-    full_lines = [line.strip() for line in full.getvalue().splitlines()]
-    i0 = full_lines.index('<table class="cls" id="mytable">')
-    i1 = full_lines.index("</table>")
-    assert full_lines[i0 : i1 + 1] == [
-        line.strip() for line in out.getvalue().strip().splitlines()
+    default_converters = [
+        core.convert_numpy(int),
+        core.convert_numpy(float),
+        core.convert_numpy(str),
     ]
 
+    def __call__(self, cols, meta):
+        """
+        Process the data in multidimensional columns.
+        """
+        new_cols = []
+        col_num = 0
 
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_write_table_only_roundtrip():
-    table = Table([[1, 2], ["a", "b"]], names=("C1", "C2"))
-    out = StringIO()
-    table.write(out, format="ascii.html", htmldict={"table_only": True})
-    table2 = Table.read(out.getvalue(), format="ascii.html")
-    assert np.all(table2 == table)
+        while col_num < len(cols):
+            col = cols[col_num]
+            if hasattr(col, "colspan"):
+                # Join elements of spanned columns together into list of tuples
+                span_cols = cols[col_num : col_num + col.colspan]
+                new_col = core.Column(col.name)
+                new_col.str_vals = list(zip(*[x.str_vals for x in span_cols]))
+                new_cols.append(new_col)
+                col_num += col.colspan
+            else:
+                new_cols.append(col)
+                col_num += 1
 
-
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_multicolumn_read():
-    """
-    Test to make sure that the HTML reader inputs multidimensional
-    columns (those with iterable elements) using the colspan
-    attribute of <th>.
-
-    Ensure that any string element within a multidimensional column
-    casts all elements to string prior to type conversion operations.
-    """
-
-    table = Table.read("data/html2.html", format="ascii.html")
-    str_type = np.dtype((str, 21))
-    expected = Table(
-        np.array(
-            [(["1", "2.5000000000000000001"], 3), (["1a", "1"], 3.5)],
-            dtype=[("A", str_type, (2,)), ("B", "<f8")],
-        )
-    )
-    assert np.all(table == expected)
+        return super().__call__(new_cols, meta)
 
 
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_multicolumn_read_colspan_0_or_1():
-    """
-    HTML5 doesn't allow colspan=0, and modern browsers treat it as colspan=1.
-    Make sure that the HTML reader behaves the same.
-    """
+class HTMLHeader(core.BaseHeader):
+    splitter_class = HTMLSplitter
 
-    table = Table.read("data/html3.html", format="ascii.html")
-    str_type = np.dtype((str, 21))
-    expected = Table(
-        np.array(
-            [(["1"], [3]), (["1a"], [3.5])],
-            dtype=[("A", str_type, (1,)), ("B", "<f8", (1,))],
-        )
-    )
-    assert np.all(table == expected)
+    def start_line(self, lines):
+        """
+        Return the line number at which header data begins.
+        """
+        for i, line in enumerate(lines):
+            if not isinstance(line, SoupString):
+                raise TypeError("HTML lines should be of type SoupString")
+            soup = line.soup
+            if soup.th is not None:
+                return i
 
+        return None
 
-@pytest.mark.skipif(not HAS_BLEACH, reason="requires bleach")
-def test_raw_html_write():
-    """
-    Test that columns can contain raw HTML which is not escaped.
-    """
-    t = Table([["<em>x</em>"], ["<em>y</em>"]], names=["a", "b"])
+    def _set_cols_from_names(self):
+        """
+        Set columns from header names, handling multicolumns appropriately.
+        """
+        self.cols = []
+        new_names = []
+        self.colspan_clamped = False
 
-    # One column contains raw HTML (string input)
-    out = StringIO()
-    t.write(out, format="ascii.html", htmldict={"raw_html_cols": "a"})
-    expected = """\
-   <tr>
-    <td><em>x</em></td>
-    <td>&lt;em&gt;y&lt;/em&gt;</td>
-   </tr>"""
-    assert expected in out.getvalue()
+        for name in self.names:
+            if isinstance(name, tuple):
+                col = core.Column(name=name[0])
+                requested = int(name[1])
+                col.colspan = min(max(requested, 1), MAX_COLSPAN)
+                if requested > MAX_COLSPAN:
+                    self.colspan_clamped = True
+                self.cols.append(col)
+                new_names.append(name[0])
+                for i in range(1, col.colspan):
+                    # Add dummy columns
+                    self.cols.append(core.Column(""))
+                    new_names.append("")
+            else:
+                self.cols.append(core.Column(name=name))
+                new_names.append(name)
 
-    # One column contains raw HTML (list input)
-    out = StringIO()
-    t.write(out, format="ascii.html", htmldict={"raw_html_cols": ["a"]})
-    assert expected in out.getvalue()
-
-    # Two columns contains raw HTML (list input)
-    out = StringIO()
-    t.write(out, format="ascii.html", htmldict={"raw_html_cols": ["a", "b"]})
-    expected = """\
-   <tr>
-    <td><em>x</em></td>
-    <td><em>y</em></td>
-   </tr>"""
-    assert expected in out.getvalue()
+        self.names = new_names
 
 
-@pytest.mark.skipif(not HAS_BLEACH, reason="requires bleach")
-def test_raw_html_write_clean():
-    """
-    Test that columns can contain raw HTML which is not escaped.
-    """
-    import bleach
+class HTMLData(core.BaseData):
+    splitter_class = HTMLSplitter
 
-    t = Table(
-        [["<script>x</script>"], ["<p>y</p>"], ["<em>y</em>"]], names=["a", "b", "c"]
-    )
+    def start_line(self, lines):
+        """
+        Return the line number at which table data begins.
+        """
+        for i, line in enumerate(lines):
+            if not isinstance(line, SoupString):
+                raise TypeError("HTML lines should be of type SoupString")
+            soup = line.soup
 
-    # Confirm that <script> and <p> get escaped but not <em>
-    out = StringIO()
-    t.write(out, format="ascii.html", htmldict={"raw_html_cols": t.colnames})
-    expected = """\
-   <tr>
-    <td>&lt;script&gt;x&lt;/script&gt;</td>
-    <td>&lt;p&gt;y&lt;/p&gt;</td>
-    <td><em>y</em></td>
-   </tr>"""
-    assert expected in out.getvalue()
+            if soup.td is not None:
+                if soup.th is not None:
+                    raise core.InconsistentTableError(
+                        "HTML tables cannot have headings and data in the same row"
+                    )
+                return i
 
-    # Confirm that we can whitelist <p>
-    out = StringIO()
-    t.write(
-        out,
-        format="ascii.html",
-        htmldict={
-            "raw_html_cols": t.colnames,
-            "raw_html_clean_kwargs": {"tags": list(bleach.ALLOWED_TAGS) + ["p"]},
-        },
-    )
-    expected = """\
-   <tr>
-    <td>&lt;script&gt;x&lt;/script&gt;</td>
-    <td><p>y</p></td>
-    <td><em>y</em></td>
-   </tr>"""
-    assert expected in out.getvalue()
+        raise core.InconsistentTableError("No start line found for HTML data")
+
+    def end_line(self, lines):
+        """
+        Return the line number at which table data ends.
+        """
+        last_index = -1
+
+        for i, line in enumerate(lines):
+            if not isinstance(line, SoupString):
+                raise TypeError("HTML lines should be of type SoupString")
+            soup = line.soup
+            if soup.td is not None:
+                last_index = i
+
+        if last_index == -1:
+            return None
+        return last_index + 1
 
 
-def test_write_table_html_fill_values():
-    """
-    Test that passing fill_values should replace any matching row
-    """
-    buffer_output = StringIO()
-    t = Table([[1], [2]], names=("a", "b"))
-    ascii.write(t, buffer_output, fill_values=("1", "Hello world"), format="html")
+class HTML(core.BaseReader):
+    """HTML format table.
 
-    t_expected = Table([["Hello world"], [2]], names=("a", "b"))
-    buffer_expected = StringIO()
-    ascii.write(t_expected, buffer_expected, format="html")
+    In order to customize input and output, a dict of parameters may
+    be passed to this class holding specific customizations.
 
-    assert buffer_output.getvalue() == buffer_expected.getvalue()
+    .. note::
+       Be aware that in many cases reading tables from published HTML journal articles will not work
+       for a variety of reasons, including inconsistent mark-ups, CAPTCHAs, changing formats,
+       embedded javascript, or the table actually being an image. If possible you should consider
+       retrieving the table in a standard data format such as CSV or FITS, perhaps from an archive
+       such as CDS/Vizier.
 
+    **htmldict** : Dictionary of parameters for HTML input/output.
 
-def test_write_table_html_fill_values_optional_columns():
-    """
-    Test that passing optional column in fill_values should only replace
-    matching columns
-    """
-    buffer_output = StringIO()
-    t = Table([[1], [1]], names=("a", "b"))
-    ascii.write(t, buffer_output, fill_values=("1", "Hello world", "b"), format="html")
+        * css : Customized styling
+            If present, this parameter will be included in a <style>
+            tag and will define stylistic attributes of the output.
 
-    t_expected = Table([[1], ["Hello world"]], names=("a", "b"))
-    buffer_expected = StringIO()
-    ascii.write(t_expected, buffer_expected, format="html")
+        * table_id : ID for the input table
+            If a string, this defines the HTML id of the table to be processed.
+            If an integer, this specifies the index of the input table in the
+            available tables. Unless this parameter is given, the reader will
+            use the first table found in the input file.
 
-    assert buffer_output.getvalue() == buffer_expected.getvalue()
+        * multicol : Use multi-dimensional columns for output
+            The writer will output tuples as elements of multi-dimensional
+            columns if this parameter is true, and if not then it will
+            use the syntax 1.36583e-13 .. 1.36583e-13 for output. If not
+            present, this parameter will be true by default.
 
+        * raw_html_cols : column name or list of names with raw HTML content
+            This allows one to include raw HTML content in the column output,
+            for instance to include link references in a table.  This option
+            requires that the bleach package be installed.  Only whitelisted
+            tags are allowed through for security reasons (see the
+            raw_html_clean_kwargs arg).
 
-def test_write_table_html_fill_values_masked():
-    """
-    Test that passing masked values in fill_values should only replace
-    masked columns or values
-    """
-    buffer_output = StringIO()
-    t = Table([[1], [1]], names=("a", "b"), masked=True, dtype=("i4", "i8"))
-    t["a"] = np.ma.masked
-    ascii.write(t, buffer_output, fill_values=(ascii.masked, "TEST"), format="html")
+        * raw_html_clean_kwargs : dict of keyword args controlling HTML cleaning
+            Raw HTML will be cleaned to prevent unsafe HTML from ending up in
+            the table output.  This is done by calling ``bleach.clean(data,
+            **raw_html_clean_kwargs)``.  For details on the available options
+            (e.g. tag whitelist) see:
+            https://bleach.readthedocs.io/en/latest/clean.html
 
-    t_expected = Table([["TEST"], [1]], names=("a", "b"))
-    buffer_expected = StringIO()
-    ascii.write(t_expected, buffer_expected, format="html")
+        * parser : Specific HTML parsing library to use
+            If specified, this specifies which HTML parsing library
+            BeautifulSoup should use as a backend. The options to choose
+            from are 'html.parser' (the standard library parser), 'lxml'
+            (the recommended parser), 'xml' (lxml's XML parser), and
+            'html5lib'. html5lib is a highly lenient parser and therefore
+            might work correctly for unusual input if a different parser
+            fails.
 
-    assert buffer_output.getvalue() == buffer_expected.getvalue()
+        * jsfiles : list of js files to include when writing table.
 
+        * cssfiles : list of css files to include when writing table.
 
-def test_multicolumn_table_html_fill_values():
-    """
-    Test to make sure that the HTML writer writes multidimensional
-    columns with correctly replaced fill_values.
-    """
-    col1 = [1, 2, 3]
-    col2 = [(1.0, 1.0), (2.0, 2.0), (3.0, 3.0)]
-    col3 = [("a", "a", "a"), ("b", "b", "b"), ("c", "c", "c")]
+        * js : js script to include in the body when writing table.
 
-    buffer_output = StringIO()
-    t = Table([col1, col2, col3], names=("C1", "C2", "C3"))
-    ascii.write(t, buffer_output, fill_values=("a", "z"), format="html")
+        * table_class : css class for the table
 
-    col1 = [1, 2, 3]
-    col2 = [(1.0, 1.0), (2.0, 2.0), (3.0, 3.0)]
-    col3 = [("z", "z", "z"), ("b", "b", "b"), ("c", "c", "c")]
+        * table_only : write only the ``<table>`` element
+            If true, the writer outputs just the ``<table>...</table>`` element
+            instead of a complete HTML page, so that the table can be inserted
+            into an existing page. The page-level options ``css``,
+            ``cssfiles``, ``jsfiles`` and ``js`` are ignored. Default is false.
 
-    buffer_expected = StringIO()
-    t_expected = Table([col1, col2, col3], names=("C1", "C2", "C3"))
-    ascii.write(t_expected, buffer_expected, format="html")
-
-    assert buffer_output.getvalue() == buffer_expected.getvalue()
-
-
-def test_multi_column_write_table_html_fill_values_masked():
-    """
-    Test that passing masked values in fill_values should only replace
-    masked columns or values for multidimensional tables
-    """
-    buffer_output = StringIO()
-    t = Table([[1, 2, 3, 4], ["--", "a", "--", "b"]], names=("a", "b"), masked=True)
-    t["a"][0:2] = np.ma.masked
-    t["b"][0:2] = np.ma.masked
-    ascii.write(t, buffer_output, fill_values=[(ascii.masked, "MASKED")], format="html")
-
-    t_expected = Table(
-        [["MASKED", "MASKED", 3, 4], ["MASKED", "MASKED", "--", "b"]], names=("a", "b")
-    )
-    buffer_expected = StringIO()
-    ascii.write(t_expected, buffer_expected, format="html")
-    print(buffer_expected.getvalue())
-
-    assert buffer_output.getvalue() == buffer_expected.getvalue()
-
-
-def test_write_table_formatted_columns():
-    """
-    Test to make sure that the HTML writer writes out using the
-    supplied formatting.
     """
 
-    col1 = [1, 2]
-    col2 = [1.234567e-11, -9.876543e11]
-    formats = {"C1": "04d", "C2": ".2e"}
-    table = Table([col1, col2], names=formats.keys())
+    _format_name = "html"
+    _io_registry_format_aliases = ["html"]
+    _io_registry_suffix = ".html"
+    _description = "HTML table"
 
-    expected = """\
-<html>
- <head>
-  <meta charset="utf-8"/>
-  <meta content="text/html;charset=UTF-8" http-equiv="Content-type"/>
- </head>
- <body>
-  <table>
-   <thead>
-    <tr>
-     <th>C1</th>
-     <th>C2</th>
-    </tr>
-   </thead>
-   <tr>
-    <td>0001</td>
-    <td>1.23e-11</td>
-   </tr>
-   <tr>
-    <td>0002</td>
-    <td>-9.88e+11</td>
-   </tr>
-  </table>
- </body>
-</html>
-    """
-    with StringIO() as sp:
-        table.write(sp, format="html", formats=formats)
-        out = sp.getvalue().strip()
-    assert out == expected.strip()
+    header_class = HTMLHeader
+    data_class = HTMLData
+    inputter_class = HTMLInputter
 
+    max_ndim = 2  # HTML supports writing 2-d columns with shape (n, m)
 
-@pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
-def test_read_html_unicode():
-    """
-    Test reading an HTML table with unicode values
-    """
-    table_in = [
-        "<table>",
-        "<tr><td>&#x0394;</td></tr>",
-        "<tr><td>Δ</td></tr>",
-        "</table>",
-    ]
-    dat = Table.read(table_in, format="ascii.html")
-    assert np.all(dat["col1"] == ["Δ", "Δ"])
+    def __init__(self, htmldict={}):
+        """
+        Initialize classes for HTML reading and writing.
+        """
+        super().__init__()
+        self.html = deepcopy(htmldict)
+        if "multicol" not in htmldict:
+            self.html["multicol"] = True
+        if "table_id" not in htmldict:
+            self.html["table_id"] = 1
+        self.inputter.html = self.html
+
+    def inconsistent_handler(self, str_vals, ncols):
+        """
+        If a colspan > 1000 was clamped (as browsers do), the cells beyond the
+        clamped header width fall in header-less columns; drop them.
+        """
+        if getattr(self.header, "colspan_clamped", False) and len(str_vals) > ncols:
+            return str_vals[:ncols]
+        return str_vals
+
+    def read(self, table):
+        """
+        Read the ``table`` in HTML format and return a resulting ``Table``.
+        """
+        self.outputter = HTMLOutputter()
+        return super().read(table)
+
+    def _write_table_element(self, w, cols, cols_escaped, raw_html_clean_kwargs):
+        """
+        Write the ``<table>`` element, including header and data rows, using ``w``.
+
+        Parameters
+        ----------
+        w : `~astropy.utils.xml.writer.XMLWriter`
+            Writer that receives the ``<table>`` element. It can be nested inside
+            other open tags such as ``<body>``.
+        cols : list
+            Table columns to write, in output order.
+        cols_escaped : list of bool
+            One entry per column in ``cols``: `True` to escape the column values
+            as XML, `False` to clean them as raw HTML with ``bleach.clean()``.
+        raw_html_clean_kwargs : dict
+            Keyword arguments passed to ``bleach.clean()`` for raw HTML columns.
+        """
+        table_id = self.html["table_id"]
+        html_table_id = table_id if isinstance(table_id, str) else None
+        if "table_class" in self.html:
+            html_table_class = self.html["table_class"]
+            attrib = {"class": html_table_class}
+        else:
+            attrib = {}
+        with w.tag("table", id=html_table_id, attrib=attrib):
+            with w.tag("thead"):
+                with w.tag("tr"):
+                    for col in cols:
+                        if len(col.shape) > 1 and self.html["multicol"]:
+                            # Set colspan attribute for multicolumns
+                            w.start("th", colspan=col.shape[1])
+                        else:
+                            w.start("th")
+                        w.data(col.info.name.strip())
+                        w.end(indent=False)
+                col_str_iters = []
+                new_cols_escaped = []
+
+                # Make a container to hold any new_col objects created
+                # below for multicolumn elements.  This is purely to
+                # maintain a reference for these objects during
+                # subsequent iteration to format column values.  This
+                # requires that the weakref info._parent be maintained.
+                new_cols = []
+
+                for col, col_escaped in zip(cols, cols_escaped):
+                    if len(col.shape) > 1 and self.html["multicol"]:
+                        span = col.shape[1]
+                        for i in range(span):
+                            # Split up multicolumns into separate columns
+                            new_col = Column([el[i] for el in col])
+
+                            new_col_iter_str_vals = self.fill_values(
+                                col, new_col.info.iter_str_vals()
+                            )
+                            col_str_iters.append(new_col_iter_str_vals)
+                            new_cols_escaped.append(col_escaped)
+                            new_cols.append(new_col)
+                    else:
+                        col_iter_str_vals = self.fill_values(
+                            col, col.info.iter_str_vals()
+                        )
+                        col_str_iters.append(col_iter_str_vals)
+
+                        new_cols_escaped.append(col_escaped)
+
+            for row in zip(*col_str_iters):
+                with w.tag("tr"):
+                    for el, col_escaped in zip(row, new_cols_escaped):
+                        # Potentially disable HTML escaping for column
+                        method = "escape_xml" if col_escaped else "bleach_clean"
+                        with w.xml_cleaning_method(method, **raw_html_clean_kwargs):
+                            w.start("td")
+                            w.data(el.strip())
+                            w.end(indent=False)
+
+    def write(self, table):
+        """
+        Return data in ``table`` converted to HTML as a list of strings.
+        """
+        # Check that table has only 1-d or 2-d columns. Above that fails.
+        self._check_multidim_table(table)
+
+        cols = list(table.columns.values())
+
+        self.data.header.cols = cols
+        self.data.cols = cols
+
+        if isinstance(self.data.fill_values, tuple):
+            self.data.fill_values = [self.data.fill_values]
+
+        self.data._set_fill_values(cols)
+        self.data._set_col_formats()
+
+        lines = []
+
+        # Set HTML escaping to False for any column in the raw_html_cols input
+        raw_html_cols = self.html.get("raw_html_cols", [])
+        if isinstance(raw_html_cols, str):
+            raw_html_cols = [raw_html_cols]  # Allow for a single string as input
+        cols_escaped = [col.info.name not in raw_html_cols for col in cols]
+
+        # Kwargs that get passed on to bleach.clean() if that is available.
+        raw_html_clean_kwargs = self.html.get("raw_html_clean_kwargs", {})
+
+        # Use XMLWriter to output HTML to lines
+        w = writer.XMLWriter(ListWriter(lines))
+
+        if self.html.get("table_only", False):
+            # Page-level options (css, cssfiles, jsfiles, js) are ignored here
+            self._write_table_element(w, cols, cols_escaped, raw_html_clean_kwargs)
+            # Fixes XMLWriter's insertion of unwanted line breaks
+            return ["".join(lines)]
+
+        with w.tag("html"):
+            with w.tag("head"):
+                # Declare encoding and set CSS style for table
+                with w.tag("meta", attrib={"charset": "utf-8"}):
+                    pass
+                with w.tag(
+                    "meta",
+                    attrib={
+                        "http-equiv": "Content-type",
+                        "content": "text/html;charset=UTF-8",
+                    },
+                ):
+                    pass
+                if "css" in self.html:
+                    with w.tag("style"):
+                        w.data(self.html["css"])
+                if "cssfiles" in self.html:
+                    for filename in self.html["cssfiles"]:
+                        with w.tag(
+                            "link", rel="stylesheet", href=filename, type="text/css"
+                        ):
+                            pass
+                if "jsfiles" in self.html:
+                    for filename in self.html["jsfiles"]:
+                        with w.tag("script", src=filename):
+                            # need this instead of pass to get <script></script>
+                            w.data("")
+            with w.tag("body"):
+                if "js" in self.html:
+                    with w.xml_cleaning_method("none"):
+                        with w.tag("script"):
+                            w.data(self.html["js"])
+                self._write_table_element(w, cols, cols_escaped, raw_html_clean_kwargs)
+
+        # Fixes XMLWriter's insertion of unwanted line breaks
+        return ["".join(lines)]
+
+    def fill_values(self, col, col_str_iters):
+        """
+        Return an iterator of the values with replacements based on fill_values.
+        """
+        # check if the col is a masked column and has fill values
+        is_masked_column = hasattr(col, "mask")
+        has_fill_values = hasattr(col, "fill_values")
+
+        for idx, col_str in enumerate(col_str_iters):
+            if is_masked_column and has_fill_values:
+                if col.mask[idx]:
+                    yield col.fill_values[core.masked]
+                    continue
+
+            if has_fill_values:
+                if col_str in col.fill_values:
+                    yield col.fill_values[col_str]
+                    continue
+
+            yield col_str
