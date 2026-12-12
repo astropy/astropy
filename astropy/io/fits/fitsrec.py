@@ -34,7 +34,7 @@ from .column import (
     _unwrapx,
     _wrapx,
 )
-from .util import _rstrip_inplace, decode_ascii, encode_ascii
+from .util import _pseudo_zero, _rstrip_inplace, decode_ascii, encode_ascii
 
 
 class FITS_record:
@@ -386,6 +386,25 @@ class FITS_rec(np.recarray):
         # All of this is an artifact of the fragility of the FITS_rec class,
         # and that it can't just be initialized by columns...
         data._coldefs = columns
+
+        # With no input array, an empty binary table has only TFORM and
+        # TZERO to identify pseudo-unsigned integers. Cache the same physical
+        # dtype as for an explicitly supplied empty unsigned array.
+        if nrows == 0 and not isinstance(columns, _AsciiColDefs):
+            for column in columns:
+                if (
+                    column.array is not None
+                    or column.format.format not in ("I", "J", "K")
+                    or column.bscale not in (None, 1, "")
+                    or column.bzero is None
+                ):
+                    continue
+                field = _get_recarray_field(data, column.name)
+                dtype = np.dtype(f"u{field.itemsize}")
+                if column.bzero == _pseudo_zero(dtype):
+                    data._cache_field(column.name, np.empty(field.shape, dtype=dtype))
+                    column._physical_values = True
+                    column._pseudo_unsigned_ints = True
 
         # If fill is True we don't copy anything from the column arrays.  We're
         # just using them as a template, and returning a table filled with

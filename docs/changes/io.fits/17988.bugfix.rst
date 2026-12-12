@@ -1,0 +1,2 @@
+Preserve unsigned integer types when creating an empty ``BinTableHDU`` from
+FITS column definitions with the standard unsigned offsets and no input arrays.

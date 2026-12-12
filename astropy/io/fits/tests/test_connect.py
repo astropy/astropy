@@ -1203,6 +1203,37 @@ def test_unsigned_int_dtype_propagation_for_zero_length_table():
     assert tbl.dtype == tbl2.dtype
 
 
+@pytest.mark.parametrize("fill", [False, True])
+def test_unsigned_int_dtype_for_empty_column_definitions(fill):
+    # Regression test for gh-17988
+    hdu = BinTableHDU.from_columns(
+        [
+            fits.Column(name="u16", format="I", bzero=2**15),
+            fits.Column(name="u32", format="J", bzero=2**31, bscale=1),
+            fits.Column(name="u64", format="K", bzero=2**63),
+            fits.Column(name="signed", format="I"),
+            fits.Column(name="scaled", format="I", bzero=2**15, bscale=0.5),
+            fits.Column(name="offset", format="K", bzero=1),
+        ],
+        fill=fill,
+    )
+
+    table = Table.read(hdu)
+    assert len(table) == 0
+    assert table["u16"].dtype == np.uint16
+    assert table["u32"].dtype == np.uint32
+    assert table["u64"].dtype == np.uint64
+    assert table["signed"].dtype == np.int16
+    assert table["scaled"].dtype == np.float64
+    assert table["offset"].dtype == np.float64
+
+    # Reusing the template should also preserve the unsigned column types.
+    populated = BinTableHDU.from_columns(hdu.columns, nrows=2)
+    for name in ("u16", "u32", "u64"):
+        assert populated.data[name].dtype == table[name].dtype
+        assert_array_equal(populated.data[name], 0)
+
+
 @pytest.mark.parametrize("table_type", [Table, QTable])
 def test_zero_length_string_columns_can_be_read_into_table(table_type, tmp_path):
     filename = tmp_path / "zerodtable.fits"
