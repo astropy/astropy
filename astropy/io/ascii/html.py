@@ -108,6 +108,8 @@ class HTMLInputter(core.BaseInputter):
         # Get all table rows
         return [SoupString(x) for x in table.find_all("tr")]
 
+# HTML5 limits colspan to 1..1000; browsers clamp values outside that range.
+MAX_COLSPAN = 1000
 
 class HTMLSplitter(core.BaseSplitter):
     """
