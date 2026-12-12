@@ -1,0 +1,3 @@
+Fix ``offset_by`` to broadcast all of its inputs, so an array of longitudes
+gives an array of latitudes and an array of distances from a pole no longer
+raises ``TypeError``.
