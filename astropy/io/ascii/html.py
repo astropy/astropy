@@ -108,8 +108,10 @@ class HTMLInputter(core.BaseInputter):
         # Get all table rows
         return [SoupString(x) for x in table.find_all("tr")]
 
+
 # HTML5 limits colspan to 1..1000; browsers clamp values outside that range.
 MAX_COLSPAN = 1000
+
 
 class HTMLSplitter(core.BaseSplitter):
     """
@@ -202,11 +204,15 @@ class HTMLHeader(core.BaseHeader):
         """
         self.cols = []
         new_names = []
+        self.colspan_clamped = False
 
         for name in self.names:
             if isinstance(name, tuple):
                 col = core.Column(name=name[0])
-                col.colspan = max(int(name[1]), 1)
+                requested = int(name[1])
+                col.colspan = min(max(requested, 1), MAX_COLSPAN)
+                if requested > MAX_COLSPAN:
+                    self.colspan_clamped = True
                 self.cols.append(col)
                 new_names.append(name[0])
                 for i in range(1, col.colspan):
@@ -351,6 +357,15 @@ class HTML(core.BaseReader):
         if "table_id" not in htmldict:
             self.html["table_id"] = 1
         self.inputter.html = self.html
+
+    def inconsistent_handler(self, str_vals, ncols):
+        """
+        If a colspan > 1000 was clamped (as browsers do), the cells beyond the
+        clamped header width fall in header-less columns; drop them.
+        """
+        if getattr(self.header, "colspan_clamped", False) and len(str_vals) > ncols:
+            return str_vals[:ncols]
+        return str_vals
 
     def read(self, table):
         """
