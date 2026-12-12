@@ -120,6 +120,9 @@ def offset_by(lon, lat, posang, distance):
     # B, a, c are knowns; A and b are unknowns
     # https://en.wikipedia.org/wiki/Spherical_trigonometry
 
+    lon, lat, posang, distance = np.broadcast_arrays(
+        lon, lat, posang, distance, subok=True
+    )
     cos_a = np.cos(distance)
     sin_a = np.sin(distance)
     cos_c = np.sin(lat)
