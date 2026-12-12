@@ -9,8 +9,9 @@ import numpy as np
 import pytest
 
 from astropy import units as u
-from astropy.coordinates import Angle
+from astropy.coordinates import Angle, offset_by
 from astropy.coordinates.builtin_frames import ICRS
+from astropy.tests.helper import assert_quantity_allclose
 
 # lon1, lat1, lon2, lat2 in degrees
 coords = [
@@ -57,3 +58,23 @@ def test_proj_separations():
         c1 + c2
     with pytest.raises(TypeError):
         c1 - c2
+
+
+def test_offset_by_broadcasts_latitude_with_array_longitude():
+    lon, lat = offset_by([0, 10] * u.deg, 0 * u.deg, 0 * u.deg, 15 * u.deg)
+    assert lon.shape == (2,)
+    assert lat.shape == (2,)
+    assert_quantity_allclose(lat, [15, 15] * u.deg)
+
+
+@pytest.mark.parametrize("pole", [90, -90])
+def test_offset_by_array_distance_from_pole(pole):
+    distances = [10, 20] * u.deg
+    lon, lat = offset_by(0 * u.deg, pole * u.deg, 30 * u.deg, distances)
+    assert lon.shape == lat.shape == (2,)
+    for i, distance in enumerate(distances):
+        expected_lon, expected_lat = offset_by(
+            0 * u.deg, pole * u.deg, 30 * u.deg, distance
+        )
+        assert_quantity_allclose(lon[i], expected_lon)
+        assert_quantity_allclose(lat[i], expected_lat)
