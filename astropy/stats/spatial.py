@@ -338,45 +338,43 @@ class RipleysKEstimator:
             ripley = self.area * ripley / npts
         # Cressie book eq 8.4.22 page 640
         elif mode == "ripley":
-            hor_dist = np.zeros(shape=(npts * (npts - 1)) // 2, dtype=np.double)
-            ver_dist = np.zeros(shape=(npts * (npts - 1)) // 2, dtype=np.double)
-
-            for k in range(npts - 1):
-                min_hor_dist = min(self.x_max - data[k][0], data[k][0] - self.x_min)
-                min_ver_dist = min(self.y_max - data[k][1], data[k][1] - self.y_min)
-                start = (k * (2 * (npts - 1) - (k - 1))) // 2
-                end = ((k + 1) * (2 * (npts - 1) - k)) // 2
-                hor_dist[start:end] = min_hor_dist * np.ones(npts - 1 - k)
-                ver_dist[start:end] = min_ver_dist * np.ones(npts - 1 - k)
+            # distances from each point to its nearest vertical and horizontal edges
+            hor = np.minimum(self.x_max - data[:, 0], data[:, 0] - self.x_min)
+            ver = np.minimum(self.y_max - data[:, 1], data[:, 1] - self.y_min)
 
             diff = self._pairwise_diffs(data)
             dist = np.hypot(diff[:, 0], diff[:, 1])
-            dist_ind = dist <= np.hypot(hor_dist, ver_dist)
+            # the isotropic weight of a pair depends on which point the circle is
+            # centered at, so both orderings (i, j) and (j, i) have to be summed
+            i, j = np.triu_indices(npts, k=1)
 
-            w1 = (
-                1
-                - (
-                    np.arccos(np.minimum(ver_dist, dist) / dist)
-                    + np.arccos(np.minimum(hor_dist, dist) / dist)
+            def _weight(hor_dist, ver_dist):
+                dist_ind = dist <= np.hypot(hor_dist, ver_dist)
+                w1 = (
+                    1
+                    - (
+                        np.arccos(np.minimum(ver_dist, dist) / dist)
+                        + np.arccos(np.minimum(hor_dist, dist) / dist)
+                    )
+                    / np.pi
                 )
-                / np.pi
-            )
-            w2 = (
-                3 / 4
-                - 0.5
-                * (
-                    np.arccos(ver_dist / dist * ~dist_ind)
-                    + np.arccos(hor_dist / dist * ~dist_ind)
+                w2 = (
+                    3 / 4
+                    - 0.5
+                    * (
+                        np.arccos(ver_dist / dist * ~dist_ind)
+                        + np.arccos(hor_dist / dist * ~dist_ind)
+                    )
+                    / np.pi
                 )
-                / np.pi
-            )
+                return dist_ind * w1 + ~dist_ind * w2
 
-            weight = dist_ind * w1 + ~dist_ind * w2
+            inv_weight = 1 / _weight(hor[i], ver[i]) + 1 / _weight(hor[j], ver[j])
 
             for r in range(len(radii)):
-                ripley[r] = ((dist < radii[r]) / weight).sum()
+                ripley[r] = ((dist < radii[r]) * inv_weight).sum()
 
-            ripley = self.area * 2.0 * ripley / (npts * (npts - 1))
+            ripley = self.area * ripley / (npts * (npts - 1))
         else:
             raise ValueError(f"mode {mode} is not implemented.")
 

@@ -135,3 +135,20 @@ def test_ripley_var_width(points, low, high):
     Kest_ohser = np.mean(Kest(data=points, radii=r, mode="ohser"))
     Kest_var_width = np.mean(Kest(data=points, radii=r, mode="var-width"))
     assert_allclose(Kest_ohser, Kest_var_width, atol=1e-1, rtol=1e-1)
+
+
+def test_ripley_isotropic_against_spatstat():
+    # Reference values from R spatstat.explore:
+    #   X <- ppp(x, y, window=owin(c(0, 10), c(0, 10)))
+    #   Kest(X, r=c(0, 1, 2, 3), correction="isotropic", ratio=FALSE)$iso
+    x = [0.5, 1.5, 2.0, 8.0, 9.2, 5.0, 4.0, 9.5]
+    y = [0.8, 0.3, 2.5, 9.0, 9.6, 5.0, 0.6, 1.0]
+    points = np.column_stack([x, y])
+    r = np.array([0, 1, 2, 3])
+    Kest = RipleysKEstimator(area=100, x_min=0, y_min=0, x_max=10, y_max=10)
+    ANS_RIPLEY = np.array([0, 0, 13.798742, 41.780800])
+    assert_allclose(Kest(data=points, radii=r, mode="ripley"), ANS_RIPLEY, rtol=1e-6)
+    # the estimate must not depend on the order of the points
+    assert_allclose(
+        Kest(data=points[::-1], radii=r, mode="ripley"), ANS_RIPLEY, rtol=1e-6
+    )
