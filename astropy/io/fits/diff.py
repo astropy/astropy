@@ -201,8 +201,10 @@ class FITSDiff(_BaseDiff):
       file.
 
     - ``diff_hdus``: If any HDUs with the same index are different, this
-      contains a list of 2-tuples of the HDU index and the `HDUDiff` object
-      representing the differences between the two HDUs.
+      contains a list of 4-tuples of the HDU index, the `HDUDiff` object
+      representing the differences between the two HDUs, and the extension
+      name and version of the HDU in ``a``. The extension name is set to an
+      empty string if the two HDUs have different names or versions.
     """
 
     def __init__(
