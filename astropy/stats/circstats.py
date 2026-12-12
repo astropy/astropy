@@ -40,7 +40,7 @@ def _components(
     if weights is None:
         weights = np.ones((1,))
     try:
-        weights = np.broadcast_to(weights, data.shape)
+        weights = np.broadcast_to(weights, np.shape(data))
     except ValueError:
         raise ValueError("Weights and data have inconsistent shape.")
 
@@ -454,19 +454,22 @@ def rayleightest(
        Statistics. 1983.
        <http://wexler.free.fr/library/files/wilkie%20(1983)%20rayleigh%20test%20for%20randomness%20of%20circular%20data.pdf>
     """
-    n = np.size(data, axis=axis)
+    if weights is None:
+        n = np.size(data, axis=axis)
+    else:
+        # for grouped data, the number of observations is sum(weights, axis)
+        n = np.sum(np.broadcast_to(weights, np.shape(data)), axis=axis)
     Rbar = _length(data, 1.0, 0.0, axis, weights)
     z = n * Rbar * Rbar
 
     # see [3] and [4] for the formulae below
-    tmp = 1.0
-    if n < 50:
-        tmp = (
-            1.0
-            + (2.0 * z - z * z) / (4.0 * n)
-            - (24.0 * z - 132.0 * z**2.0 + 76.0 * z**3.0 - 9.0 * z**4.0)
-            / (288.0 * n * n)
-        )
+    tmp = np.where(
+        n < 50,
+        1.0
+        + (2.0 * z - z * z) / (4.0 * n)
+        - (24.0 * z - 132.0 * z**2.0 + 76.0 * z**3.0 - 9.0 * z**4.0) / (288.0 * n * n),
+        1.0,
+    )
 
     p_value = np.exp(-z) * tmp
     return p_value
@@ -524,12 +527,13 @@ def vtest(
     if weights is None:
         weights = np.ones((1,))
     try:
-        weights = np.broadcast_to(weights, data.shape)
+        weights = np.broadcast_to(weights, np.shape(data))
     except ValueError:
         raise ValueError("Weights and data have inconsistent shape.")
 
-    n = np.size(data, axis=axis)
-    R0bar = np.sum(weights * np.cos(data - mu), axis) / np.sum(weights, axis)
+    # for grouped data, the number of observations is sum(weights, axis)
+    n = np.sum(weights, axis)
+    R0bar = np.sum(weights * np.cos(data - mu), axis) / n
     z = np.sqrt(2.0 * n) * R0bar
     pz = norm.cdf(z)
     fz = norm.pdf(z)

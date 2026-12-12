@@ -205,3 +205,18 @@ def test_vonmisesmle():
     answer = (np.rad2deg(answer[0]) * u.deg, answer[1])
     assert_allclose(answer[0], vonmisesmle(data, axis=1)[0], atol=1e-5)
     assert_allclose(answer[1], vonmisesmle(data, axis=1)[1], atol=1e-5)
+
+
+def test_rayleightest_vtest_grouped_data():
+    # ``weights`` hold group counts, so the tests must agree with the same data
+    # expanded into individual observations. Reference p-values from R
+    # CircStats: d <- rep(c(130, 90, 0, 145) * pi / 180, c(3, 5, 2, 4));
+    # r.test(d)$p.value and v0.test(d, mu0=0)$p.value
+    data = np.deg2rad([130, 90, 0, 145])
+    weights = np.array([3, 5, 2, 4])
+    assert_allclose(
+        rayleightest(data, weights=weights), rayleightest(np.repeat(data, weights))
+    )
+    assert_allclose(rayleightest(data, weights=weights), 0.0002407884, rtol=1e-6)
+    assert_allclose(vtest(data, weights=weights), vtest(np.repeat(data, weights)))
+    assert_allclose(vtest(data, weights=weights), 0.8854777, rtol=1e-6)
