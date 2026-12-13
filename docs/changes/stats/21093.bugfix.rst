@@ -1,0 +1,1 @@
+﻿Normalized weights along `axis` in `astropy.stats.circstats` before summing to prevent overflow and underflow in `circmean`, `circvar`, `circstd`, `circmoment`, `circcorrcoef`, `rayleightest`, `vtest`, and `vonmisesmle`.
