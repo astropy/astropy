@@ -30,6 +30,19 @@ def test_scott_bin_width():
         scott_bin_width(rng.random((2, 10)))
 
 
+@pytest.mark.parametrize("scale", [1e-300, 1e-200, 1e200, 1e300])
+def test_scott_bin_width_extreme_scale(scale):
+    # Regression test for #21092
+    data = np.array([0.0, 1.0, 2.0, 4.0])
+
+    assert_allclose(scott_bin_width(data * scale), scott_bin_width(data) * scale)
+
+    counts, bins = histogram(data * scale, bins="scott")
+    expected_counts, expected_bins = histogram(data, bins="scott")
+    assert_allclose(counts, expected_counts)
+    assert_allclose(bins, expected_bins * scale)
+
+
 @pytest.mark.filterwarnings(
     r"ignore:divide by zero encountered|invalid value encountered in ceil:RuntimeWarning"
 )

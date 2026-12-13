@@ -223,9 +223,14 @@ def scott_bin_width(
         raise ValueError("data should be one-dimensional")
 
     n = data.size
-    sigma = np.std(data)
+    # np.std squares the deviations, which overflows or underflows for data of
+    # very large or small magnitude. Bring the data close to unity first. The
+    # factor is a power of two so that the scaling introduces no rounding.
+    values = data if data.dtype.kind == "f" else data.astype(float)
+    exponent = np.frexp(np.max(np.abs(values), initial=0))[1]
+    sigma = np.std(np.ldexp(values, -exponent))
 
-    dx = 3.5 * sigma / (n ** (1 / 3))
+    dx = np.ldexp(3.5 * sigma / (n ** (1 / 3)), exponent)
 
     if return_bins:
         Nbins = np.ceil((data.max() - data.min()) / dx)
