@@ -28,6 +28,28 @@ __all__ = [
 __doctest_requires__ = {"vtest": ["scipy"]}
 
 
+def _normalize_weights(
+    data: NDArray | Quantity,
+    axis: int | None = None,
+    weights: NDArray | None = None,
+) -> NDArray:
+    """Broadcast weights to data shape and scale along axis to avoid overflow."""
+    if weights is None:
+        return np.broadcast_to(np.ones((1,)), data.shape)
+    try:
+        weights = np.broadcast_to(weights, data.shape)
+    except ValueError:
+        raise ValueError("Weights and data have inconsistent shape.")
+
+    if weights.size > 0:
+        max_weight = np.max(np.abs(weights), axis=axis, keepdims=True)
+        # Keep all-zero weight slices at zero so division preserves existing behavior.
+        max_weight = np.where(max_weight == 0, 1, max_weight)
+        weights = weights / max_weight
+
+    return weights
+
+
 def _components(
     data: NDArray | Quantity,
     p: float = 1.0,
@@ -37,15 +59,12 @@ def _components(
 ) -> NDArray | Quantity:
     # Utility function for computing the generalized rectangular components
     # of the circular data.
-    if weights is None:
-        weights = np.ones((1,))
-    try:
-        weights = np.broadcast_to(weights, data.shape)
-    except ValueError:
-        raise ValueError("Weights and data have inconsistent shape.")
+    weights = _normalize_weights(data, axis, weights)
+    weight_sum = np.sum(weights, axis)
+    phase = p * (data - phi)
 
-    C = np.sum(weights * np.cos(p * (data - phi)), axis) / np.sum(weights, axis)
-    S = np.sum(weights * np.sin(p * (data - phi)), axis) / np.sum(weights, axis)
+    C = np.sum(weights * np.cos(phase), axis) / weight_sum
+    S = np.sum(weights * np.sin(phase), axis) / weight_sum
 
     return C, S
 
@@ -521,12 +540,7 @@ def vtest(
     """
     from scipy.stats import norm
 
-    if weights is None:
-        weights = np.ones((1,))
-    try:
-        weights = np.broadcast_to(weights, data.shape)
-    except ValueError:
-        raise ValueError("Weights and data have inconsistent shape.")
+    weights = _normalize_weights(data, axis, weights)
 
     n = np.size(data, axis=axis)
     R0bar = np.sum(weights * np.cos(data - mu), axis) / np.sum(weights, axis)

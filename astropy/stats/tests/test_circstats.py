@@ -8,6 +8,7 @@ from astropy.stats.circstats import (
     circcorrcoef,
     circmean,
     circmoment,
+    circstd,
     circvar,
     rayleightest,
     vonmisesmle,
@@ -205,3 +206,50 @@ def test_vonmisesmle():
     answer = (np.rad2deg(answer[0]) * u.deg, answer[1])
     assert_allclose(answer[0], vonmisesmle(data, axis=1)[0], atol=1e-5)
     assert_allclose(answer[1], vonmisesmle(data, axis=1)[1], atol=1e-5)
+
+
+@pytest.mark.parametrize("scale", [6e307, 1e308, 1e-308])
+def test_large_and_tiny_equal_weights(scale):
+    # Regression test for gh-21091
+    data = np.array([0.1, 0.2, 0.35])
+    weights = np.full(data.shape, scale)
+
+    assert_allclose(circmean(data, weights=weights), circmean(data))
+    assert_allclose(circvar(data, weights=weights), circvar(data))
+    assert_allclose(circstd(data, weights=weights), circstd(data))
+    assert_allclose(circmoment(data, p=2, weights=weights), circmoment(data, p=2))
+    assert_allclose(rayleightest(data, weights=weights), rayleightest(data))
+
+    mu, kappa = vonmisesmle(data, weights=weights)
+    mu_ref, kappa_ref = vonmisesmle(data)
+    assert_allclose(mu, mu_ref)
+    assert_allclose(kappa, kappa_ref)
+
+    beta = np.array([0.4, 0.15, 0.6])
+    assert_allclose(
+        circcorrcoef(data, beta, weights_alpha=weights, weights_beta=weights),
+        circcorrcoef(data, beta),
+    )
+
+    # Quantity input
+    qdata = np.rad2deg(data) * u.deg
+    assert_allclose(circmean(qdata, weights=weights), circmean(qdata))
+
+
+@pytest.mark.skipif(not HAS_SCIPY, reason="requires scipy")
+@pytest.mark.parametrize("scale", [6e307, 1e308, 1e-308])
+def test_vtest_large_and_tiny_equal_weights(scale):
+    data = np.array([0.1, 0.2, 0.35])
+    weights = np.full(data.shape, scale)
+    assert_allclose(vtest(data, weights=weights), vtest(data))
+
+
+def test_weights_axis_zero_and_large_slices():
+    data = np.array([[0.1, 0.2, 0.35], [0.1, 0.2, 0.35]])
+    weights = np.array([[6e307, 6e307, 6e307], [0.0, 0.0, 0.0]])
+
+    with pytest.warns(RuntimeWarning, match="invalid value"):
+        res = circmean(data, axis=1, weights=weights)
+
+    assert_allclose(res[0], circmean(data[0]))
+    assert np.isnan(res[1])
