@@ -1,5 +1,6 @@
 import hashlib
 import os
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -549,6 +550,7 @@ def test_heap_descriptors_beyond_2gib(tmp_path, monkeypatch):
         assert_equal(hdul[1].section[1:3], data[1:3])
 
 
+@pytest.mark.skipif(sys.maxsize < 2**32, reason="requires 64-bit system")
 def test_descriptor_format_large_data(tmp_path, monkeypatch):
     # Offsets in 'P' descriptors are signed 32-bit integers, so 'Q' descriptors
     # are used once the data are larger than 2**31 - 1 bytes. Broadcast arrays
