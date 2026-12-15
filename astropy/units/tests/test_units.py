@@ -1,9 +1,11 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 """Regression tests for the units package."""
 
+import gc
 import itertools
 import operator
 import pickle
+import weakref
 from contextlib import nullcontext
 from fractions import Fraction
 
@@ -175,6 +177,24 @@ def test_units_conversion():
 
 def test_decompose():
     assert u.Ry == u.Ry.decompose()
+
+def test_decompose_no_reference_cycle():
+    # Regression test for gh-20903.
+    gc_was_enabled = gc.isenabled()
+    gc.disable()
+
+    try:
+        unit = u.m / u.s
+        unit.decompose()
+
+        ref = weakref.ref(unit)
+        del unit
+
+        assert ref() is None
+
+    finally:
+        if gc_was_enabled:
+            gc.enable()
 
 
 def test_dimensionless_to_si():

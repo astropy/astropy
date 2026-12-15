@@ -2368,7 +2368,7 @@ class CompositeUnit(UnitBase):
         If the scale is zero.
     """
 
-    _decomposed_cache: Union["CompositeUnit", None] = None
+    _decomposed_cache: Union["CompositeUnit", Literal[True], None] = None
 
     # _error_check can switch off runtime validation of scale, bases and powers.
     # These overloads enable type checkers to validate statically.
@@ -2516,8 +2516,14 @@ class CompositeUnit(UnitBase):
         return CompositeUnit(self._scale, self._bases[:], self._powers[:])
 
     def decompose(self, bases: Collection[UnitBase] = ()) -> "CompositeUnit":
-        if len(bases) == 0 and self._decomposed_cache is not None:
-            return self._decomposed_cache
+        if len(bases) == 0:
+            cached = self._decomposed_cache
+
+            if cached is True:
+                return self
+
+            if cached is not None:
+                return cached
 
         for base in self.bases:
             if not isinstance(base, IrreducibleUnit) or (
@@ -2526,7 +2532,7 @@ class CompositeUnit(UnitBase):
                 break
         else:
             if len(bases) == 0:
-                self._decomposed_cache = self
+                self._decomposed_cache = True
             return self
 
         x = CompositeUnit(
