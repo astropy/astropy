@@ -512,6 +512,12 @@ class Angle(SpecificTypeQuantity):
             and (upper is None or (self < Angle(upper)).all())
         )
 
+    def _wrap_function(self, function, *args, out=None, **kwargs):
+        result = super()._wrap_function(function, *args, out=out, **kwargs)
+        if out is None and function in (np.mean, np.std):
+            return _no_angle_subclass(result)
+        return result
+
     def _str_helper(self, format=None):
         if self.isscalar:
             return self.to_string(format=format)

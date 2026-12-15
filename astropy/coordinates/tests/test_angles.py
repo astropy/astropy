@@ -211,6 +211,20 @@ def test_angle_methods():
     assert a_min == 0.0 * u.degree
 
 
+@pytest.mark.parametrize("cls", [Longitude, Latitude])
+@pytest.mark.parametrize(("method", "expected"), [("std", 1.0), ("mean", 3.0)])
+def test_coordinate_angle_reductions(cls, method, expected):
+    angle = cls([2.0, 4.0], "deg")
+    reduction = getattr(angle, method)
+    result = reduction()
+    assert type(result) is Angle
+    assert result == expected * u.deg
+
+    out = cls(0.0, "deg")
+    assert reduction(out=out) is out
+    assert out == result
+
+
 def test_angle_nan_functions():
     # Most numpy functions tested as part of the Quantity tests.
     # But check that we drop to Quantity when appropriate; see
