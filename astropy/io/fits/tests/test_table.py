@@ -1731,6 +1731,42 @@ class TestTableFunctions(FitsTestCase):
 
         t1.close()
 
+    @pytest.mark.parametrize("as_table", [False, True])
+    def test_new_table_with_int8_field(self, as_table):
+        """
+        Regression test for https://github.com/astropy/astropy/issues/21065
+
+        An ``int8`` field is turned into a logical column.  Values of 0 and 1
+        are accepted, any other values are deprecated, and neither raises.
+        """
+
+        def to_hdu(values):
+            data = np.array(values, dtype=[("a", "i1")])
+            if as_table:
+                return fits.table_to_hdu(Table(data))
+            return fits.BinTableHDU.from_columns(data)
+
+        hdu = to_hdu([(0,), (1,), (1,)])
+        assert hdu.columns["a"].format == "L"
+        np.testing.assert_array_equal(hdu.data["a"], [False, True, True])
+
+        with pytest.warns(AstropyDeprecationWarning, match=r"type '\|i1'"):
+            hdu = to_hdu([(1,), (0,), (-3,)])
+        np.testing.assert_array_equal(hdu.data["a"], [True, False, True])
+
+    def test_new_table_with_raw_logical_storage(self):
+        """
+        The raw storage of a logical column, which is ``int8`` with values
+        b'T', b'F' and b'\\x00', is interpreted as such.
+        """
+        col = fits.Column(name="flag", format="L", array=[True, False, True])
+        raw = fits.BinTableHDU.from_columns([col]).data.view(np.ndarray)
+        raw["flag"][2] = 0  # NULL
+        assert raw.dtype["flag"] == np.int8
+
+        hdu = fits.BinTableHDU.from_columns(raw)
+        np.testing.assert_array_equal(hdu.data["flag"], [True, False, False])
+
     def test_new_table_with_fits_rec(self):
         counts = np.array([312, 334, 308, 317])
         names = np.array(["NGC1", "NGC2", "NGC3", "NCG4"])

@@ -1,0 +1,4 @@
+Fixed a regression where creating a FITS table from a ``Table`` or structured
+array with an ``int8`` column raised a ``ValueError``. Values of 0 and 1 are
+accepted as logical values, and other integers now emit an
+``AstropyDeprecationWarning``.
