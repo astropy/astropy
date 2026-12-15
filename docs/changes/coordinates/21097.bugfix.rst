@@ -1,0 +1,1 @@
+﻿Fix `Longitude.mean()`, `Longitude.std()`, `Latitude.mean()`, and `Latitude.std()` to return plain `Angle` instances instead of wrapped coordinate subclasses.
