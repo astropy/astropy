@@ -156,8 +156,8 @@ def parse(  # ruff: ignore[PLR0917]
     if isinstance(source, str):
         source = os.path.expanduser(source)
 
-    if filename is None and isinstance(source, str):
-        config["filename"] = source
+    if filename is None and isinstance(source, (str, os.PathLike)):
+        config["filename"] = os.fspath(source)
 
     with iterparser.get_xml_iterator(
         source, _debug_python_based_parser=_debug_python_based_parser

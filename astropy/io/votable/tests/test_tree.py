@@ -1,7 +1,10 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
+import base64
 import filecmp
+import gzip
 import io
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -11,12 +14,15 @@ import numpy as np
 import pytest
 
 import astropy
+from astropy.io import fits
 from astropy.io.votable import tree
 from astropy.io.votable.exceptions import (
+    E17,
     E26,
     W07,
     W08,
     W15,
+    W19,
     W21,
     W27,
     W37,
@@ -866,3 +872,165 @@ def test_read_bad_value_with_invalid_mask():
     array = parse_single_table(io.BytesIO(content), invalid="mask").array
 
     assert array.tolist() == [(1, None, 3), (4, 5, 6)]
+
+
+def _fits_votable_bytes(stream_xml, *, extnum="1", fields=None):
+    if fields is None:
+        fields = (
+            '<FIELD name="c1" datatype="int"/>\n'
+            '<FIELD name="c2" datatype="char" arraysize="3"/>\n'
+            '<FIELD name="c3" datatype="float"/>\n'
+            '<FIELD name="c4" datatype="boolean"/>'
+        )
+    ext_attr = f' extnum="{extnum}"' if extnum is not None else ""
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<VOTABLE version="1.4" xmlns="http://www.ivoa.net/xml/VOTable/v1.3">\n'
+        "  <RESOURCE>\n"
+        "    <TABLE>\n"
+        f"      {fields}\n"
+        "      <DATA>\n"
+        f"        <FITS{ext_attr}>\n"
+        f"          {stream_xml}\n"
+        "        </FITS>\n"
+        "      </DATA>\n"
+        "    </TABLE>\n"
+        "  </RESOURCE>\n"
+        "</VOTABLE>\n"
+    ).encode()
+
+
+def test_parse_fits_uri_and_relative_paths(tmp_path):
+    """
+    Test reading a VOTable with an external <FITS> stream via file:///,
+    file://, and relative file: URIs for both Path and str sources.
+    """
+    fits_src = Path(get_pkg_data_filename("data/tb.fits")).resolve()
+    fits_dst = tmp_path / "tb.fits"
+    shutil.copy(fits_src, fits_dst)
+
+    with fits.open(fits_src) as hdul:
+        expected = hdul[1].data.copy()
+
+    # Absolute file:/// URI and Windows-style file:// path
+    for href in (fits_dst.as_uri(), f"file://{fits_dst}"):
+        content = _fits_votable_bytes(f'<STREAM href="{href}"/>')
+        table = parse_single_table(io.BytesIO(content))
+        assert np.array_equal(table.array, expected)
+
+    # Relative file: URI resolved relative to the VOTable file (Path and str)
+    vot_path = tmp_path / "fits_ref.xml"
+    vot_path.write_bytes(_fits_votable_bytes('<STREAM href="file:tb.fits"/>'))
+    for source in (vot_path, str(vot_path)):
+        table = parse_single_table(source)
+        assert np.array_equal(table.array, expected)
+
+    # Converting to an Astropy Table preserves scaled and logical values, and
+    # setting format="fits" explicitly is rejected.
+    votable = parse(vot_path)
+    tbl = votable.get_first_table().to_table()
+    assert tbl["c1"].tolist() == [1, 2]
+    assert tbl["c4"].tolist() == [False, True]
+    with pytest.raises(NotImplementedError, match="fits format"):
+        votable.get_first_table().format = "fits"
+
+
+@pytest.mark.parametrize("encoding", ["gzip", "base64"])
+def test_parse_fits_encodings(tmp_path, encoding):
+    """Test reading gzip- and base64-encoded external <FITS> streams."""
+    fits_src = Path(get_pkg_data_filename("data/tb.fits")).resolve()
+    raw = fits_src.read_bytes()
+    with fits.open(fits_src) as hdul:
+        expected = hdul[1].data.copy()
+
+    encoded_path = tmp_path / f"tb.fits.{encoding}"
+    if encoding == "gzip":
+        encoded_path.write_bytes(gzip.compress(raw))
+    else:
+        encoded_path.write_bytes(base64.b64encode(raw))
+
+    content = _fits_votable_bytes(
+        f'<STREAM href="{encoded_path.as_uri()}" encoding="{encoding}"/>'
+    )
+    table = parse_single_table(io.BytesIO(content))
+    assert np.array_equal(table.array, expected)
+
+
+def test_parse_fits_dtype_mismatch_and_match(tmp_path):
+    """
+    Test W19 warning/exception on FIELD vs FITS dtype mismatch, and no warning
+    when dtypes match.
+    """
+    fits_path = tmp_path / "u8.fits"
+    fits.BinTableHDU.from_columns(
+        [fits.Column(name="val", format="B", array=np.array([1, 2, 3], dtype=np.uint8))]
+    ).writeto(fits_path)
+
+    matching_xml = _fits_votable_bytes(
+        f'<STREAM href="{fits_path.as_uri()}"/>',
+        fields='<FIELD name="val" datatype="unsignedByte"/>',
+    )
+    table = parse_single_table(io.BytesIO(matching_xml), verify="exception")
+    assert table.array["val"].tolist() == [1, 2, 3]
+
+    mismatched_xml = _fits_votable_bytes(
+        f'<STREAM href="{fits_path.as_uri()}"/>',
+        fields='<FIELD name="val" datatype="double"/>',
+    )
+    with pytest.warns(W19):
+        parse_single_table(io.BytesIO(mismatched_xml), verify="warn")
+    with pytest.raises(W19):
+        parse_single_table(io.BytesIO(mismatched_xml), verify="exception")
+
+
+def test_parse_fits_errors(tmp_path):
+    """Test error handling for invalid <FITS> and <STREAM> attributes."""
+    fits_src = Path(get_pkg_data_filename("data/tb.fits")).resolve()
+
+    # Missing <STREAM> element
+    with pytest.raises(NotImplementedError, match="http, ftp or file"):
+        parse_single_table(io.BytesIO(_fits_votable_bytes("")))
+
+    # Unsupported URI scheme
+    with pytest.raises(NotImplementedError, match="http, ftp or file"):
+        parse_single_table(
+            io.BytesIO(_fits_votable_bytes('<STREAM href="s3://bucket/tb.fits"/>'))
+        )
+
+    # Unknown encoding
+    with pytest.raises(NotImplementedError, match="Unknown encoding type"):
+        parse_single_table(
+            io.BytesIO(
+                _fits_votable_bytes(
+                    f'<STREAM href="{fits_src.as_uri()}" encoding="lz4"/>'
+                )
+            )
+        )
+
+    # Invalid extnum
+    for bad_extnum in ("-1", "abc"):
+        with pytest.raises(E17):
+            parse_single_table(
+                io.BytesIO(
+                    _fits_votable_bytes(
+                        f'<STREAM href="{fits_src.as_uri()}"/>', extnum=bad_extnum
+                    )
+                ),
+                verify="exception",
+            )
+
+    # Missing external file raises URLError cleanly (both file:/// and relative
+    # file: when the VOTable has no filename in config)
+    missing_uri = (tmp_path / "does_not_exist.fits").as_uri()
+    for href in (missing_uri, "file:does_not_exist.fits"):
+        with pytest.raises(OSError):
+            parse_single_table(
+                io.BytesIO(_fits_votable_bytes(f'<STREAM href="{href}"/>'))
+            )
+
+    # Selecting columns is not supported for FITS serialization
+    with pytest.raises(NotImplementedError):
+        parse_single_table(
+            io.BytesIO(_fits_votable_bytes(f'<STREAM href="{fits_src.as_uri()}"/>')),
+            columns=["c1"],
+        )

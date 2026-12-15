@@ -1,5 +1,4 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
-# TODO: Test FITS parsing
 
 # STDLIB
 import base64
@@ -10,6 +9,7 @@ import io
 import json
 import os
 import re
+import urllib.error
 import urllib.request
 
 # THIRD-PARTY
@@ -3302,7 +3302,9 @@ class TableElement(
         builder.resize(numrows)
         return builder.to_masked()
 
-    def _parse_fits(self, iterator, extnum, config):
+    def _open_external_stream(self, iterator, config):
+        href = ""
+        encoding = None
         for start, tag, data, pos in iterator:
             if tag == "STREAM":
                 if start:
@@ -3313,10 +3315,12 @@ class TableElement(
                         pos,
                         ["type", "href", "actuate", "encoding", "expires", "rights"],
                     )
-                    href = data["href"]
+                    href = data.get("href", "")
                     encoding = data.get("encoding", None)
                 else:
                     break
+            elif not start and tag in ("FITS", "PARQUET"):
+                break
 
         if not href.startswith(("http", "ftp", "file")):
             vo_raise(
@@ -3326,22 +3330,50 @@ class TableElement(
                 self._pos,
             )
 
-        fd = urllib.request.urlopen(href)
-        if encoding is not None:
-            if encoding == "gzip":
-                fd = gzip.GzipFile(href, "r", fileobj=fd)
-            elif encoding == "base64":
-                fd = codecs.EncodedFile(fd, "base64")
-            else:
-                vo_raise(
-                    NotImplementedError,
-                    f"Unknown encoding type '{encoding}'",
-                    self._config,
-                    self._pos,
+        try:
+            raw_fd = urllib.request.urlopen(href)
+        except urllib.error.URLError:
+            # Hack to keep windows working
+            if href.startswith("file://"):
+                raw_fd = urllib.request.urlopen(f"file:{href[7:]}")
+            # Relative path to external data should be relative from the votable
+            elif href.startswith("file:") and config.get("filename"):
+                rel_path = os.path.join(
+                    os.path.dirname(os.fspath(config["filename"])), href[5:]
                 )
-        hdulist = fits.open(fd)
+                raw_fd = urllib.request.urlopen(f"file:{rel_path}")
+            else:
+                raise
 
-        array = hdulist[int(extnum)].data
+        if encoding is None:
+            return raw_fd, raw_fd
+        if encoding == "gzip":
+            return gzip.GzipFile(href, "rb", fileobj=raw_fd), raw_fd
+        if encoding == "base64":
+            try:
+                decoded = io.BytesIO(binascii.a2b_base64(raw_fd.read()))
+            finally:
+                raw_fd.close()
+            return decoded, decoded
+
+        raw_fd.close()
+        vo_raise(
+            NotImplementedError,
+            f"Unknown encoding type '{encoding}'",
+            self._config,
+            self._pos,
+        )
+
+    def _parse_fits(self, iterator, extnum, config):
+        fd, raw_fd = self._open_external_stream(iterator, config)
+        try:
+            with fits.open(fd, memmap=False) as hdulist:
+                array = hdulist[int(extnum)].data
+        finally:
+            if fd is not raw_fd:
+                fd.close()
+            raw_fd.close()
+
         if array.dtype != self.array.dtype:
             warn_or_raise(W19, W19, (), self._config, self._pos)
 
@@ -3354,64 +3386,13 @@ class TableElement(
         """
         from astropy.table import Table
 
-        for start, tag, data, pos in iterator:
-            if tag == "STREAM":
-                if start:
-                    warn_unknown_attrs(
-                        "STREAM",
-                        data.keys(),
-                        config,
-                        pos,
-                        ["type", "href", "actuate", "encoding", "expires", "rights"],
-                    )
-                    href = data["href"]
-                    encoding = data.get("encoding", None)
-                else:
-                    break
-
-            else:  # in this case, there is no STREAM, hence no file linked.
-                href = ""
-
-        if not href.startswith(("http", "ftp", "file")):
-            vo_raise(
-                NotImplementedError,
-                "The vo package only supports remote data through http, ftp or file",
-                self._config,
-                self._pos,
-            )
-
+        fd, raw_fd = self._open_external_stream(iterator, config)
         try:
-            # Hack to keep windows working
-            try:
-                fd = urllib.request.urlopen(href)
-            except urllib.error.URLError:
-                # Hack to keep windows working
-                if href.startswith("file://"):
-                    fd = urllib.request.urlopen(f"file:{href[7:]}")
-                # Relative path to parquet part should be relative from the votable
-                elif href.startswith("file:"):
-                    parquet = os.path.join(
-                        os.path.dirname(config["filename"]), href[5:]
-                    )
-                    fd = urllib.request.urlopen(f"file:{parquet}")
-
-            if encoding is not None:
-                if encoding == "gzip":
-                    fd = gzip.GzipFile(href, "r", fileobj=fd)
-                elif encoding == "base64":
-                    fd = codecs.EncodedFile(fd, "base64")
-                else:
-                    vo_raise(
-                        NotImplementedError,
-                        f"Unknown encoding type '{encoding}'",
-                        self._config,
-                        self._pos,
-                    )
-
             array = Table.read(fd, format="parquet")
         finally:
-            if hasattr(fd, "close"):
+            if fd is not raw_fd:
                 fd.close()
+            raw_fd.close()
 
         if array.dtype != self.array.dtype:
             warn_or_raise(W56, W56, (), self._config, self._pos)
