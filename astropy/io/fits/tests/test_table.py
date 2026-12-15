@@ -1750,6 +1750,11 @@ class TestTableFunctions(FitsTestCase):
         assert hdu.columns["a"].format == "L"
         np.testing.assert_array_equal(hdu.data["a"], [False, True, True])
 
+        # All zeros are False, not NULL (b'\x00').
+        hdu = to_hdu([(0,), (0,)])
+        assert hdu.data.view(np.ndarray)["a"].tobytes() == b"FF"
+        np.testing.assert_array_equal(hdu.data["a"], [False, False])
+
         with pytest.warns(AstropyDeprecationWarning, match=r"type '\|i1'"):
             hdu = to_hdu([(1,), (0,), (-3,)])
         np.testing.assert_array_equal(hdu.data["a"], [True, False, True])
@@ -1765,6 +1770,7 @@ class TestTableFunctions(FitsTestCase):
         assert raw.dtype["flag"] == np.int8
 
         hdu = fits.BinTableHDU.from_columns(raw)
+        assert hdu.data.view(np.ndarray)["flag"].tobytes() == b"TF\x00"
         np.testing.assert_array_equal(hdu.data["flag"], [True, False, False])
 
     def test_new_table_with_fits_rec(self):
