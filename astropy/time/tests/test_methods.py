@@ -467,6 +467,23 @@ class TestShapeFunctions(ShapeSetup):
         assert_time_all_equal(t0d[:2], self.t0[:2])
         assert_time_all_equal(t0d[2:], self.t0[4:])
 
+    @pytest.mark.parametrize(
+        "repeats, axis", [(2, None), ([1, 0, 2, 1, 3], 1), (2, -1)]
+    )
+    def test_numpy_repeat(self, use_mask, repeats, axis):
+        self.create_data(use_mask)
+        times = self.t2
+        indices = np.arange(times.size).reshape(times.shape)
+        expected = times.ravel()[np.repeat(indices, repeats, axis=axis)]
+
+        result = np.repeat(times, repeats, axis=axis)
+
+        assert isinstance(result, Time)
+        assert_time_all_equal(result, expected)
+        assert result.format == times.format
+        assert result.scale == times.scale
+        assert_array_equal(result.location, expected.location)
+
     def test_take_along_axis(self, use_mask):
         self.create_data(use_mask)
 
@@ -479,6 +496,14 @@ class TestShapeFunctions(ShapeSetup):
         assert_time_all_equal(t2_tal, self.t2[:, [4, 0, 2]])
         assert t2_tal.location.shape == t2_tal.shape
         assert np.all(t2_tal.location == self.t2.location[:, [4, 0, 2]])
+
+
+def test_numpy_repeat_scalar_keyword():
+    time = Time("2025-01-01", location=("45d", "50d"))
+    repeated = np.repeat(a=time, repeats=2)
+    assert isinstance(repeated, Time)
+    assert_time_all_equal(repeated, np.stack([time, time]))
+    assert repeated.location is time.location
 
 
 @pytest.mark.parametrize("use_mask", ("masked", "not_masked"))

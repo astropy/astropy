@@ -15,6 +15,11 @@ CUSTOM_FUNCTIONS = {}
 custom_functions = FunctionAssigner(CUSTOM_FUNCTIONS)
 
 
+@custom_functions(helps={np.repeat})
+def repeat(a, repeats, axis=None):
+    return a._apply(np.repeat, repeats, axis=axis)
+
+
 @custom_functions(helps={np.linspace})
 def linspace(tstart, tstop, *args, **kwargs):
     from astropy.time import Time
