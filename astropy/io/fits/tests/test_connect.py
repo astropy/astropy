@@ -153,6 +153,23 @@ class TestSingleTable:
         assert t2["a"].unit == u.m
         assert t2["c"].unit == u.km / u.s
 
+    def test_percent_unit_roundtrip(self, tmp_path):
+        # Both units have the same FITS representation (gh-14271).
+        filename = tmp_path / "percent.fits"
+        t = QTable()
+        t["percent"] = [50, 95] * u.percent
+        t["scaled"] = [50, 95] * u.Unit(0.01)
+        t.write(filename)
+
+        result = QTable.read(filename)
+        assert result["percent"].unit is u.percent
+        assert_array_equal(result["percent"].value, [50, 95])
+        assert result["scaled"].unit is not u.percent
+
+        # A changed TUNIT must take precedence over the serialized unit.
+        fits.setval(filename, "TUNIT1", value="10**-3", ext=1)
+        assert QTable.read(filename)["percent"].unit == u.Unit(0.001)
+
     def test_with_custom_units_qtable(self, tmp_path):
         # Test only for QTable - for Table's Column, new units are dropped
         # (as is checked in test_write_drop_nonstandard_units).

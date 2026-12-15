@@ -105,9 +105,12 @@ def _decode_mixins(tbl):
     # Add serialized column information to table meta for use in constructing mixins
     tbl.meta.update(info["meta"])
 
-    # Use the `datatype` attribute info to update column attributes that are
-    # NOT already handled via standard FITS column keys (name, dtype, unit).
+    # Restore column attributes that FITS cannot represent directly.
     for col in info["datatype"]:
+        # FITS stores percent as 10**-2. Restore the name only if the
+        # serialized unit agrees with TUNIT.
+        if col.get("unit") == "%" and tbl[col["name"]].unit == u.percent:
+            tbl[col["name"]].unit = u.percent
         for attr in ["description", "meta"]:
             if attr in col:
                 setattr(tbl[col["name"]].info, attr, col[attr])
