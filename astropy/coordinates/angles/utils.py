@@ -148,12 +148,17 @@ def offset_by(lon, lat, posang, distance):
             # broadcast to ensure the shape is like that of A, which is also
             # affected by the (possible) shapes of lat, posang, and distance.
             small_sin_c = np.broadcast_to(small_sin_c, A.shape)
+            A_pole = Angle(np.broadcast_to(A_pole.to_value(u.rad), A.shape), u.radian)
             A[small_sin_c] = A_pole[small_sin_c]
         else:
             A = A_pole
 
     outlon = (Angle(lon, u.radian) + A).wrap_at(360.0 * u.deg).to(u.deg)
-    outlat = Angle(np.arcsin(cos_b), u.radian).to(u.deg)
+    # cos_b only depends on lat, posang and distance, so an array longitude on its
+    # own leaves it scalar; broadcast it so the returned latitude follows the same
+    # broadcasting rules as the longitude.
+    shape = np.broadcast_shapes(*(np.shape(x) for x in (lon, lat, posang, distance)))
+    outlat = Angle(np.arcsin(np.broadcast_to(cos_b, shape)), u.radian).to(u.deg)
 
     return outlon, outlat
 

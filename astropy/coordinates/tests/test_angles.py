@@ -19,7 +19,9 @@ from astropy.coordinates import (
     IllegalSecondWarning,
     Latitude,
     Longitude,
+    offset_by,
 )
+from astropy.tests.helper import assert_quantity_allclose
 
 
 def test_create_angles():
@@ -1278,3 +1280,22 @@ def test_angle_pickle_to_string():
     via_pickle = pickle.loads(pickle.dumps(angle))
     via_pickle_string = via_pickle.to_string()  # This used to fail.
     assert via_pickle_string == expected
+
+
+def test_offset_by_broadcasts_array_inputs():
+    """Regression test for gh-21078 and gh-21079.
+
+    The returned longitude and latitude should both follow numpy broadcasting, also
+    when only the longitude is an array, and a start at a pole with an array of
+    distances should not raise.
+    """
+    lon, lat = offset_by([0, 10] * u.deg, 0 * u.deg, 0 * u.deg, 15 * u.deg)
+    assert lon.shape == (2,)
+    assert lat.shape == (2,)
+    assert_quantity_allclose(lat, [15, 15] * u.deg)
+
+    # A start at the pole keeps the latitude correction scalar unless it is
+    # broadcast, which used to raise for an array of distances (gh-21079).
+    lon, lat = offset_by(0 * u.deg, 90 * u.deg, 30 * u.deg, [10, 20] * u.deg)
+    assert_quantity_allclose(lon, [150, 150] * u.deg)
+    assert_quantity_allclose(lat, [80, 70] * u.deg)
