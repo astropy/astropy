@@ -462,8 +462,8 @@ class HTML(core.BaseReader):
         # Kwargs that get passed on to bleach.clean() if that is available.
         raw_html_clean_kwargs = self.html.get("raw_html_clean_kwargs", {})
 
-        # Use XMLWriter to output HTML to lines
-        w = writer.XMLWriter(ListWriter(lines))
+        # Write HTML to lines
+        w = writer._MarkupWriter(ListWriter(lines))
 
         if self.html.get("table_only", False):
             # Page-level options (css, cssfiles, jsfiles, js) are ignored here
