@@ -19,6 +19,7 @@ from astropy.config import set_temp_cache
 from astropy.table import QTable
 from astropy.tests.helper import CI, assert_quantity_allclose
 from astropy.time import Time, TimeDelta
+from astropy.utils import data
 from astropy.utils.data import get_pkg_data_filename
 from astropy.utils.exceptions import AstropyDeprecationWarning, AstropyWarning
 from astropy.utils.iers import iers
@@ -337,6 +338,41 @@ class TestIERS_Auto:
                 ):
                     iers_table = iers.IERS_Auto.open()
                     _ = iers_table.ut1_utc(self.t.jd1, self.t.jd2)
+
+    def test_refresh_from_cache_offline(self, tmp_path, monkeypatch):
+        """A fresh cached table can replace stale bundled predictions offline."""
+        monkeypatch.setattr(iers, "IERS_A_FILE", self.iers_a_file_1)
+        fresh_table = iers.IERS_Auto.read(self.iers_a_file_2)
+        now = Time(fresh_table.meta["predictive_mjd"] + 7, format="mjd")
+        monkeypatch.setattr(Time, "now", lambda: now)
+
+        with set_temp_cache(tmp_path), data.conf.set_temp("allow_internet", False):
+            data.import_file_to_cache(iers.conf.iers_auto_url, self.iers_a_file_2)
+            with iers.earth_orientation_table.set(None):
+                assert_quantity_allclose(
+                    now.delta_ut1_utc * u.s, fresh_table.ut1_utc(now)
+                )
+
+    @pytest.mark.parametrize("cache_contents", ["stale", "malformed"])
+    def test_refresh_unusable_cache(self, tmp_path, monkeypatch, cache_contents):
+        """An unusable cached table must not prevent downloading newer data."""
+        monkeypatch.setattr(iers, "IERS_A_FILE", self.iers_a_file_1)
+        fresh_table = iers.IERS_Auto.read(self.iers_a_file_2)
+        now = Time(fresh_table.meta["predictive_mjd"] + 7, format="mjd")
+        monkeypatch.setattr(Time, "now", lambda: now)
+        cached_file = self.iers_a_file_1
+        if cache_contents == "malformed":
+            cached_file = tmp_path / "malformed"
+            cached_file.write_text("not an IERS table", encoding="utf-8")
+
+        with (
+            set_temp_cache(tmp_path),
+            iers.conf.set_temp("iers_auto_url", self.iers_a_url_2),
+        ):
+            data.import_file_to_cache(self.iers_a_url_2, cached_file)
+            table = iers.IERS_Auto.open()
+            assert_quantity_allclose(table.ut1_utc(now), fresh_table.ut1_utc(now))
+            assert table.meta["data_url"] == self.iers_a_url_2
 
     def test_simple(self, monkeypatch):
         monkeypatch.setattr(iers, "IERS_A_FILE", self.iers_a_file_1)

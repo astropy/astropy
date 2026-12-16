@@ -1,0 +1,2 @@
+Use a sufficiently recent cached IERS-A table when refreshing stale bundled
+predictions, including when internet access is disabled.

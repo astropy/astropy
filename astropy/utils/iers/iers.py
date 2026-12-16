@@ -837,6 +837,60 @@ class IERS_Auto(IERS_A):
                 )
                 warn(msg, IERSDegradedAccuracyWarning)
 
+    @classmethod
+    def _get_updated_table(cls, all_urls, now_mjd, auto_max_age):
+        """Read a fresh cached table, or download an update if none is available."""
+        try:
+            filename = download_file(all_urls[0], sources=[], cache=True)
+            table = cls.read(file=filename)
+        except Exception:
+            # Missing or malformed cached data should not prevent a download.
+            pass
+        else:
+            if now_mjd - table.meta["predictive_mjd"] <= auto_max_age:
+                return table
+
+        # Get the latest version
+        try:
+            filename = download_file(all_urls[0], sources=all_urls, cache="update")
+        except Exception as err:
+            # Issue a warning here, perhaps user is offline.  An exception
+            # will be raised downstream when actually trying to interpolate
+            # predictive values.
+            warn(
+                AstropyWarning(
+                    f"failed to download {' and '.join(all_urls)}: {err}.\nA"
+                    " coordinate or time-related calculation might be compromised"
+                    " or fail because the dates are not covered by the available"
+                    ' IERS file.  See the "IERS data access" section of the'
+                    " astropy documentation for additional information on working"
+                    " offline."
+                )
+            )
+            return None
+
+        try:
+            new_table = cls.read(file=filename)
+        except Exception as err:
+            # The download succeeded but the content could not be parsed as
+            # an IERS table (e.g. the server returned an error page).  Keep
+            # using the existing table; an exception will be raised
+            # downstream when actually trying to interpolate predictive
+            # values.
+            warn(
+                AstropyWarning(
+                    "malformed IERS table downloaded from"
+                    f" {' and '.join(all_urls)}: {err}.\nA coordinate or"
+                    " time-related calculation might be compromised or fail"
+                    " because the dates are not covered by the available IERS"
+                    ' file.  See the "IERS data access" section of the astropy'
+                    " documentation for additional information on working"
+                    " offline."
+                )
+            )
+            return None
+        return new_table
+
     def _refresh_table_as_needed(self, mjd):
         """Potentially update the IERS table in place depending on the requested
         time values in ``mjd`` and the time span of the table.
@@ -878,44 +932,8 @@ class IERS_Auto(IERS_A):
         if max_input_mjd > predictive_mjd and (now_mjd - predictive_mjd) > auto_max_age:
             all_urls = (conf.iers_auto_url, conf.iers_auto_url_mirror)
 
-            # Get the latest version
-            try:
-                filename = download_file(all_urls[0], sources=all_urls, cache="update")
-            except Exception as err:
-                # Issue a warning here, perhaps user is offline.  An exception
-                # will be raised downstream when actually trying to interpolate
-                # predictive values.
-                warn(
-                    AstropyWarning(
-                        f"failed to download {' and '.join(all_urls)}: {err}.\nA"
-                        " coordinate or time-related calculation might be compromised"
-                        " or fail because the dates are not covered by the available"
-                        ' IERS file.  See the "IERS data access" section of the'
-                        " astropy documentation for additional information on working"
-                        " offline."
-                    )
-                )
-                return
-
-            try:
-                new_table = self.__class__.read(file=filename)
-            except Exception as err:
-                # The download succeeded but the content could not be parsed as
-                # an IERS table (e.g. the server returned an error page).  Keep
-                # using the existing table; an exception will be raised
-                # downstream when actually trying to interpolate predictive
-                # values.
-                warn(
-                    AstropyWarning(
-                        "malformed IERS table downloaded from"
-                        f" {' and '.join(all_urls)}: {err}.\nA coordinate or"
-                        " time-related calculation might be compromised or fail"
-                        " because the dates are not covered by the available IERS"
-                        ' file.  See the "IERS data access" section of the astropy'
-                        " documentation for additional information on working"
-                        " offline."
-                    )
-                )
+            new_table = self._get_updated_table(all_urls, now_mjd, auto_max_age)
+            if new_table is None:
                 return
             new_table.meta["data_url"] = str(all_urls[0])
 
