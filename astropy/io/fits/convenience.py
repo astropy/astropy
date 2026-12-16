@@ -62,7 +62,7 @@ import warnings
 import numpy as np
 
 from astropy.utils.compat.dask import _is_dask_array
-from astropy.utils.exceptions import AstropyUserWarning
+from astropy.utils.exceptions import AstropyDeprecationWarning, AstropyUserWarning
 
 from .diff import FITSDiff, HDUDiff
 from .file import FILE_MODES, _File
@@ -468,7 +468,7 @@ def writeto(
     )
 
 
-def table_to_hdu(table, character_as_bytes=False, name=None):
+def table_to_hdu(table, character_as_bytes=False, name=None, int8_as_logical=None):
     """
     Convert an `~astropy.table.Table` object to a FITS
     `~astropy.io.fits.BinTableHDU`.
@@ -483,6 +483,16 @@ def table_to_hdu(table, character_as_bytes=False, name=None):
         large tables this may use up a lot of memory.
     name : str
         Name to be populated in ``EXTNAME`` keyword.
+    int8_as_logical : bool or None, optional
+        How to write ``int8`` columns. If `True`, they are written as FITS
+        logical (``'L'``) columns, where zero is `False` and any other value
+        is `True`, so values other than 0 and 1 are lost. If `False`, they
+        are written as signed bytes (``'B'`` with ``TZERO = -128``), which
+        preserves their values and reads back as ``int8``. The default,
+        `None`, behaves like `True` but emits an
+        `~astropy.utils.exceptions.AstropyDeprecationWarning` if the table
+        has any ``int8`` columns, since the default will change to `False`
+        in a future version.
 
     Returns
     -------
@@ -521,6 +531,25 @@ def table_to_hdu(table, character_as_bytes=False, name=None):
 
     # Create a new HDU object
     tarray = table.as_array()
+
+    int8_names = [
+        name
+        for name, (dtype, _) in tarray.dtype.fields.items()
+        if dtype.base == np.int8
+    ]
+    if int8_names and int8_as_logical is None:
+        warnings.warn(
+            f"Writing int8 column(s) {', '.join(repr(n) for n in int8_names)} as "
+            "FITS logical ('L') columns, which only store whether each value is "
+            "zero. In a future version of astropy, int8 columns will instead be "
+            "written as signed bytes ('B' with TZERO = -128), which preserves "
+            "their values. Pass int8_as_logical=False to use the new behavior "
+            "now, or int8_as_logical=True to keep the current behavior and "
+            "silence this warning.",
+            AstropyDeprecationWarning,
+        )
+        int8_as_logical = True
+
     if isinstance(tarray, np.ma.MaskedArray):
         # Fill masked values carefully:
         # float column's default mask value needs to be Nan and
@@ -546,7 +575,9 @@ def table_to_hdu(table, character_as_bytes=False, name=None):
         # TODO: it might be better to construct the FITS table directly from
         # the Table columns, rather than go via a structured array.
         table_hdu = BinTableHDU.from_columns(
-            tarray.filled(), header=hdr, character_as_bytes=character_as_bytes
+            _int8_columns(tarray.filled(), int8_names, int8_as_logical),
+            header=hdr,
+            character_as_bytes=character_as_bytes,
         )
         for col in table_hdu.columns:
             # Binary FITS tables support TNULL *only* for integer data columns
@@ -561,7 +592,9 @@ def table_to_hdu(table, character_as_bytes=False, name=None):
                 col.null = fill_value.astype(int)
     else:
         table_hdu = BinTableHDU.from_columns(
-            tarray, header=hdr, character_as_bytes=character_as_bytes
+            _int8_columns(tarray, int8_names, int8_as_logical),
+            header=hdr,
+            character_as_bytes=character_as_bytes,
         )
 
     if name is not None:
@@ -671,6 +704,60 @@ def table_to_hdu(table, character_as_bytes=False, name=None):
                     AstropyUserWarning,
                 )
     return table_hdu
+
+
+def _int8_columns(array, int8_names, int8_as_logical):
+    """
+    Prepare a structured array with ``int8`` fields for writing to FITS.
+
+    `~astropy.io.fits.ColDefs` maps an ``int8`` field to a logical column, but
+    cannot tell whether it holds the user's values or the raw storage of a
+    logical column. Here the values are known to be the user's, so the
+    ``int8`` fields are written explicitly: as `bool` logical columns, or as
+    signed bytes (``'B'`` with ``TZERO = -128``). Returns the array unchanged
+    if it has no ``int8`` fields, and otherwise a list of columns.
+    """
+    if not int8_names:
+        return array
+
+    from .column import ColDefs, Column
+
+    # View the int8 fields as uint8 so that ColDefs makes them 'B' columns
+    # rather than logical ones; the other columns are built as usual, without
+    # copying.
+    fields = array.dtype.fields
+    view_dtype = np.dtype(
+        {
+            "names": list(array.dtype.names),
+            "formats": [
+                ("u1", fields[name][0].shape) if name in int8_names else fields[name][0]
+                for name in array.dtype.names
+            ],
+            "offsets": [fields[name][1] for name in array.dtype.names],
+            "itemsize": array.dtype.itemsize,
+        }
+    )
+    columns = []
+    for col in ColDefs(array.view(view_dtype)):
+        if col.name in int8_names:
+            values = array[col.name]
+            if int8_as_logical:
+                col = Column(
+                    name=col.name,
+                    format=col.format.replace("B", "L"),
+                    dim=col.dim,
+                    array=values != 0,
+                )
+            else:
+                col = Column(
+                    name=col.name,
+                    format=col.format,
+                    bzero=-128,
+                    dim=col.dim,
+                    array=values,
+                )
+        columns.append(col)
+    return columns
 
 
 def append(filename, data, header=None, checksum=False, verify=True, **kwargs):

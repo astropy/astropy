@@ -1731,8 +1731,7 @@ class TestTableFunctions(FitsTestCase):
 
         t1.close()
 
-    @pytest.mark.parametrize("as_table", [False, True])
-    def test_new_table_with_int8_field(self, as_table):
+    def test_new_table_with_int8_field(self):
         """
         Regression test for https://github.com/astropy/astropy/issues/21065
 
@@ -1741,10 +1740,7 @@ class TestTableFunctions(FitsTestCase):
         """
 
         def to_hdu(values):
-            data = np.array(values, dtype=[("a", "i1")])
-            if as_table:
-                return fits.table_to_hdu(Table(data))
-            return fits.BinTableHDU.from_columns(data)
+            return fits.BinTableHDU.from_columns(np.array(values, dtype=[("a", "i1")]))
 
         hdu = to_hdu([(0,), (1,), (1,)])
         assert hdu.columns["a"].format == "L"

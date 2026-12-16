@@ -87,6 +87,19 @@ as `~astropy.time.Time` or `~astropy.coordinates.SkyCoord`. This uses FITS
 reconstruct the mixin columns when reading back from FITS. The information is a
 Python `dict` structure which is serialized using YAML.
 
+FITS binary tables have no plain signed byte type, so by default ``int8``
+columns are written as FITS logical (``L``) columns, where zero is `False` and
+any other value is `True`. Values other than 0 and 1 are therefore lost, and
+the default emits a deprecation warning, since in a future version ``int8``
+columns will instead be written as unsigned bytes with ``TZERO = -128``, the
+FITS convention for signed bytes, which preserves their values. To use that
+behavior now, set ``int8_as_logical=False``, and to keep writing logical
+columns without the warning, set ``int8_as_logical=True``::
+
+    >>> t.write('new_table.fits', int8_as_logical=False)  # doctest: +SKIP
+
+The same keyword is accepted by :func:`~astropy.io.fits.table_to_hdu`.
+
 Keywords
 ^^^^^^^^
 

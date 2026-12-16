@@ -1,0 +1,7 @@
+Writing an `~astropy.table.Table` with ``int8`` columns to FITS now emits an
+``AstropyDeprecationWarning``. Such columns are still written as logical
+(``L``) columns, as in astropy 8.0, which loses values other than 0 and 1, but
+in a future version they will be written as signed bytes (``B`` with
+``TZERO = -128``) instead. The new ``int8_as_logical`` keyword argument of
+``Table.write``, `~astropy.io.fits.table_to_hdu` and
+`~astropy.io.fits.BinTableHDU` selects the behavior and silences the warning.

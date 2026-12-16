@@ -485,7 +485,9 @@ def _encode_mixins(tbl: Table) -> Table:
     return encode_tbl
 
 
-def write_table_fits(input, output, overwrite=False, append=False, name=None):
+def write_table_fits(
+    input, output, overwrite=False, append=False, name=None, int8_as_logical=None
+):
     """
     Write a Table object to a FITS file.
 
@@ -501,12 +503,24 @@ def write_table_fits(input, output, overwrite=False, append=False, name=None):
         Whether to append the table to an existing file
     name : str
         Name to be populated in ``EXTNAME`` keyword.
+    int8_as_logical : bool or None, optional
+        How to write ``int8`` columns. If `True`, they are written as FITS
+        logical (``'L'``) columns, where zero is `False` and any other value
+        is `True`, so values other than 0 and 1 are lost. If `False`, they
+        are written as signed bytes (``'B'`` with ``TZERO = -128``), which
+        preserves their values and reads back as ``int8``. The default,
+        `None`, behaves like `True` but emits an
+        `~astropy.utils.exceptions.AstropyDeprecationWarning` if the table
+        has any ``int8`` columns, since the default will change to `False`
+        in a future version.
 
     """
     # Encode any mixin columns into standard Columns.
     input = _encode_mixins(input)
 
-    table_hdu = table_to_hdu(input, character_as_bytes=True, name=name)
+    table_hdu = table_to_hdu(
+        input, character_as_bytes=True, name=name, int8_as_logical=int8_as_logical
+    )
 
     # Check if output file already exists
     if isinstance(output, (str, os.PathLike)) and os.path.exists(output):

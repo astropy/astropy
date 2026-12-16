@@ -829,6 +829,99 @@ def test_bool_column(tmp_path):
         assert np.all(hdul[1].data["col0"] == arr)
 
 
+INT8_VALUES = np.array([-128, -3, 0, 1, 70, 127], dtype=np.int8)
+
+
+@pytest.mark.parametrize("int8_as_logical", [None, True])
+def test_int8_column_as_logical(tmp_path, int8_as_logical):
+    """
+    Regression test for https://github.com/astropy/astropy/issues/21065
+
+    By default, and with ``int8_as_logical=True``, an ``int8`` column is
+    written as a logical column (zero is False, anything else True), as in
+    astropy 8.0. The default warns that this will change.
+    """
+    t = Table({"a": INT8_VALUES, "b": INT8_VALUES.reshape(3, 2)[[0, 1, 2, 0, 1, 2]]})
+    filename = tmp_path / "test.fits"
+    if int8_as_logical is None:
+        with pytest.warns(
+            AstropyDeprecationWarning, match=r"int8 column\(s\) 'a', 'b' as FITS"
+        ):
+            t.write(filename)
+    else:
+        t.write(filename, int8_as_logical=int8_as_logical)
+
+    with fits.open(filename) as hdul:
+        assert hdul[1].columns.formats == ["L", "2L"]
+        assert hdul[1].data.view(np.ndarray)["a"].tobytes() == b"TTFTTT"
+        assert_array_equal(hdul[1].data["a"], INT8_VALUES != 0)
+        assert_array_equal(hdul[1].data["b"], t["b"] != 0)
+
+
+def test_int8_column_as_signed_bytes(tmp_path):
+    """
+    With ``int8_as_logical=False``, an ``int8`` column is written as signed
+    bytes (``'B'`` with ``TZERO = -128``), which preserves its values.
+    """
+    t = Table(
+        {
+            "a": INT8_VALUES,
+            "b": INT8_VALUES.reshape(3, 2)[[0, 1, 2, 0, 1, 2]],
+            "c": MaskedColumn(INT8_VALUES, mask=[0, 1, 0, 0, 1, 0]),
+        }
+    )
+    filename = tmp_path / "test.fits"
+    t.write(filename, int8_as_logical=False)
+
+    with fits.open(filename) as hdul:
+        assert hdul[1].columns.formats == ["B", "2B", "B"]
+        assert hdul[1].columns.bzeros == [-128, -128, -128]
+        assert hdul[1].header["TDIM2"] == "(2)"
+        raw = hdul[1].data.view(np.ndarray)
+        assert_array_equal(raw["a"], INT8_VALUES.astype(int) + 128)
+        assert_array_equal(raw["b"], t["b"].astype(int) + 128)
+
+    t2 = Table.read(filename)
+    for name in ("a", "b", "c"):
+        assert t2[name].dtype == np.int8
+    assert_array_equal(t2["a"], INT8_VALUES)
+    assert_array_equal(t2["b"], t["b"])
+    assert_array_equal(t2["c"].mask, t["c"].mask)
+    assert_array_equal(t2["c"][~t["c"].mask], t["c"][~t["c"].mask])
+
+
+def test_int8_column_as_signed_bytes_in_memory():
+    """
+    The HDU from ``table_to_hdu`` with ``int8_as_logical=False`` holds the
+    ``int8`` values in memory, not just in the file it writes.
+    """
+    t = Table({"a": INT8_VALUES, "b": INT8_VALUES.reshape(3, 2)[[0, 1, 2, 0, 1, 2]]})
+    hdu = fits.table_to_hdu(t, int8_as_logical=False)
+    assert hdu.data["a"].dtype == np.int8
+    assert_array_equal(hdu.data["a"], INT8_VALUES)
+    assert hdu.data["b"].dtype == np.int8
+    assert_array_equal(hdu.data["b"], t["b"])
+
+
+@pytest.mark.parametrize("int8_as_logical", [True, False])
+def test_int8_column_table_to_hdu(int8_as_logical):
+    """``table_to_hdu`` and ``BinTableHDU`` take ``int8_as_logical`` too."""
+    t = Table({"a": INT8_VALUES})
+    expected = "L" if int8_as_logical else "B"
+    hdu = fits.table_to_hdu(t, int8_as_logical=int8_as_logical)
+    assert hdu.columns.formats == [expected]
+    hdu = fits.BinTableHDU(t, int8_as_logical=int8_as_logical)
+    assert hdu.columns.formats == [expected]
+
+
+def test_int8_column_no_warning_without_int8():
+    """Tables without ``int8`` columns do not get the deprecation warning."""
+    t = Table({"a": np.array([1, 2], dtype=np.int16), "b": [True, False]})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        fits.table_to_hdu(t)
+
+
 def test_unicode_column(tmp_path):
     """
     Test that a column of unicode strings is still written as one

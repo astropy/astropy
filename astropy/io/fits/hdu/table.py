@@ -894,6 +894,9 @@ class BinTableHDU(_TableBaseHDU):
         whose elements are ``b'T'`` for True, ``b'F'`` for False, and
         ``b'\x00'`` for undefined (NULL). This allows distinguishing between
         False and NULL values.
+    int8_as_logical : bool or None, optional
+        Only used when ``data`` is a `~astropy.table.Table`: how to write its
+        ``int8`` columns. See `~astropy.io.fits.table_to_hdu`.
 
     """
 
@@ -909,6 +912,7 @@ class BinTableHDU(_TableBaseHDU):
         ver=None,
         character_as_bytes=False,
         logical_as_bytes=False,
+        int8_as_logical=None,
     ):
         if data is not None and data is not DELAYED:
             from astropy.table import Table
@@ -916,7 +920,11 @@ class BinTableHDU(_TableBaseHDU):
             if isinstance(data, Table):
                 from astropy.io.fits.convenience import table_to_hdu
 
-                hdu = table_to_hdu(data, character_as_bytes=character_as_bytes)
+                hdu = table_to_hdu(
+                    data,
+                    character_as_bytes=character_as_bytes,
+                    int8_as_logical=int8_as_logical,
+                )
                 if header is not None:
                     hdu.header.update(header)
                 data = hdu.data
