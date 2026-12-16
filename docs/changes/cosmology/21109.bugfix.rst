@@ -1,2 +1,0 @@
-Static type checkers now recognize the generated cosmology constructors
-and accept calls such as ``FlatLambdaCDM(H0=70, Om0=0.3)``.
