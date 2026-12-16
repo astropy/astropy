@@ -2,11 +2,11 @@
 
 """Testing :mod:`astropy.cosmology.FLRW`."""
 
-from typing import final
+from typing import assert_type, final
 
 import pytest
 
-from astropy.cosmology import FLRW
+from astropy.cosmology import FLRW, FlatLambdaCDM, LambdaCDM
 from astropy.cosmology._src.core import _COSMOLOGY_CLASSES, dataclass_decorator
 from astropy.cosmology._src.tests.helper import get_redshift_methods
 from astropy.cosmology._src.tests.test_core import invalid_zs
@@ -110,3 +110,8 @@ class TestFLRW(FLRWTest):
     def test_comoving_distance_example(self, cosmo_cls, args, kwargs, expected):
         with pytest.raises(NotImplementedError):
             super().test_comoving_distance_example(cosmo_cls, args, kwargs, expected)
+
+
+def test_constructor_signatures() -> None:
+    assert_type(FlatLambdaCDM(H0=70, Om0=0.3), FlatLambdaCDM)
+    assert_type(LambdaCDM(70, 0.3, Ode0=0.7, name="example"), LambdaCDM)
