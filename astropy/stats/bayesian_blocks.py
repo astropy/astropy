@@ -55,6 +55,12 @@ from numpy.typing import ArrayLike, NDArray
 
 from astropy.utils.exceptions import AstropyUserWarning
 
+from ._stats import (
+    _bayesian_blocks_events,
+    _bayesian_blocks_measures,
+    _bayesian_blocks_regular_events,
+)
+
 # TODO: typing: use a custom-defined 'ArrayLike-but-not-a-scalar' type for `float | ArrayLike` or `ArrayLike | float` hints
 
 # TODO: implement other fitness functions from appendix C of Scargle 2013
@@ -240,11 +246,12 @@ class FitnessFunc:
         t, x, sigma = self.validate_input(t, x, sigma)
 
         # compute values needed for computation, below
-        if "a_k" in self._fitness_args:
+        fitness_args = self._fitness_args
+        if "a_k" in fitness_args:
             ak_raw = np.ones_like(x) / sigma**2
-        if "b_k" in self._fitness_args:
+        if "b_k" in fitness_args:
             bk_raw = x / sigma**2
-        if "c_k" in self._fitness_args:
+        if "c_k" in fitness_args:
             ck_raw = x * x / sigma**2
 
         # create length-(N + 1) array of cell edges
@@ -253,8 +260,6 @@ class FitnessFunc:
 
         # arrays to store the best configuration
         N = len(t)
-        best = np.zeros(N, dtype=float)
-        last = np.zeros(N, dtype=int)
 
         # Compute ncp_prior if not defined
         if self.ncp_prior is None:
@@ -265,39 +270,73 @@ class FitnessFunc:
         # ----------------------------------------------------------------
         # Start with first data cell; add one cell at each iteration
         # ----------------------------------------------------------------
-        for R in range(N):
-            # Compute fit_vec : fitness of putative last block (end at R)
-            kwds = {}
+        fitness_method = type(self).fitness
+        if fitness_method is Events.fitness:
+            last = _bayesian_blocks_events(
+                np.ascontiguousarray(block_length, dtype=np.float64),
+                np.ascontiguousarray(x, dtype=np.float64),
+                float(ncp_prior),
+            )
+        elif fitness_method is PointMeasures.fitness:
+            last = _bayesian_blocks_measures(
+                np.ascontiguousarray(ak_raw, dtype=np.float64),
+                np.ascontiguousarray(bk_raw, dtype=np.float64),
+                float(ncp_prior),
+            )
+        elif fitness_method is RegularEvents.fitness:
+            last, warn_flag = _bayesian_blocks_regular_events(
+                np.ascontiguousarray(block_length, dtype=np.float64),
+                np.ascontiguousarray(x, dtype=np.float64),
+                float(self.dt),
+                float(ncp_prior),
+            )
+            if warn_flag:
+                warnings.warn(
+                    "regular events: N/M > 1.  Is the time step correct?",
+                    AstropyUserWarning,
+                )
+        else:
+            best = np.zeros(N, dtype=float)
+            last = np.zeros(N, dtype=int)
+            has_T_k = "T_k" in fitness_args
+            has_N_k = "N_k" in fitness_args
+            has_a_k = "a_k" in fitness_args
+            has_b_k = "b_k" in fitness_args
+            has_c_k = "c_k" in fitness_args
 
-            # T_k: width/duration of each block
-            if "T_k" in self._fitness_args:
-                kwds["T_k"] = block_length[: (R + 1)] - block_length[R + 1]
+            for R in range(N):
+                # Compute fit_vec : fitness of putative last block (end at R)
+                kwds = {}
 
-            # N_k: number of elements in each block
-            if "N_k" in self._fitness_args:
-                kwds["N_k"] = np.cumsum(x[: (R + 1)][::-1])[::-1]
+                # T_k: width/duration of each block
+                if has_T_k:
+                    kwds["T_k"] = block_length[: (R + 1)] - block_length[R + 1]
 
-            # a_k: eq. 31
-            if "a_k" in self._fitness_args:
-                kwds["a_k"] = 0.5 * np.cumsum(ak_raw[: (R + 1)][::-1])[::-1]
+                # N_k: number of elements in each block
+                if has_N_k:
+                    kwds["N_k"] = np.cumsum(x[: (R + 1)][::-1])[::-1]
 
-            # b_k: eq. 32
-            if "b_k" in self._fitness_args:
-                kwds["b_k"] = -np.cumsum(bk_raw[: (R + 1)][::-1])[::-1]
+                # a_k: eq. 31
+                if has_a_k:
+                    kwds["a_k"] = 0.5 * np.cumsum(ak_raw[: (R + 1)][::-1])[::-1]
 
-            # c_k: eq. 33
-            if "c_k" in self._fitness_args:
-                kwds["c_k"] = 0.5 * np.cumsum(ck_raw[: (R + 1)][::-1])[::-1]
+                # b_k: eq. 32
+                if has_b_k:
+                    kwds["b_k"] = -np.cumsum(bk_raw[: (R + 1)][::-1])[::-1]
 
-            # evaluate fitness function
-            fit_vec = self.fitness(**kwds)
+                # c_k: eq. 33
+                if has_c_k:
+                    kwds["c_k"] = 0.5 * np.cumsum(ck_raw[: (R + 1)][::-1])[::-1]
 
-            A_R = fit_vec - ncp_prior
-            A_R[1:] += best[:R]
+                # evaluate fitness function
+                fit_vec = self.fitness(**kwds)
 
-            i_max = np.argmax(A_R)
-            last[R] = i_max
-            best[R] = A_R[i_max]
+                A_R = fit_vec - ncp_prior
+                A_R[1:] += best[:R]
+
+                i_max = np.argmax(A_R)
+                last[R] = i_max
+                best[R] = A_R[i_max]
 
         # ----------------------------------------------------------------
         # Now find changepoints by iteratively peeling off the last block
