@@ -1063,6 +1063,7 @@ cache-control = { api = "max-age=600", files = "max-age=43200, immutable" }
 
 [tool.mypy]
 follow_imports = "silent"
+modules = ["astropy.cosmology.tests.test_typing"]
 packages = [
     "astropy.config",
     "astropy.coordinates.sites",
@@ -1075,8 +1076,8 @@ exclude = [
     "astropy/config/_tempfile_shim.py", # backport module
     # Private `astropy.cosmology`, not type checked yet.
     "astropy/cosmology/_src/",
-    # Tests are out of scope for now. `test_scalar_inv_efuncs.py` additionally
-    # imports a Cython extension module, which has no stubs for Mypy to read.
+    # Only the constructor typing test is selected explicitly above.
+    # test_scalar_inv_efuncs.py imports a Cython extension without stubs.
     "astropy/cosmology/tests/",
     # A directory of `.ecsv` files with no `__init__.py`, which Mypy would
     # otherwise pick up as an implicit namespace package.
