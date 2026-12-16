@@ -1214,3 +1214,14 @@ def test_zero_length_string_columns_can_be_read_into_table(table_type, tmp_path)
     t = table_type.read(filename, strip_spaces=False)
     assert t["a"].dtype.itemsize == 0
     assert t["a"].dtype == data["a"].dtype
+
+
+def test_read_signed_byte_column(tmp_path):
+    """Columns of signed bytes (``'B'`` with ``TZERO = -128``) read as int8."""
+    values = np.array([-128, -3, 0, 1, 70, 127], dtype=np.int8)
+    col = fits.Column(name="a", format="B", bzero=-128, array=values)
+    fits.BinTableHDU.from_columns([col]).writeto(tmp_path / "test.fits")
+
+    t = Table.read(tmp_path / "test.fits")
+    assert t["a"].dtype == np.int8
+    assert_array_equal(t["a"], values)
