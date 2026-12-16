@@ -1463,6 +1463,16 @@ class Column(NotifierMixin):
                     # uint is assumed
                     numpy_format = numpy_format.replace("i", "u")
                     self._pseudo_unsigned_ints = True
+                elif (
+                    array.dtype == np.int8
+                    and format.format == "B"
+                    and self.bscale in (1, None, "")
+                    and self.bzero == -128
+                ):
+                    # The same for signed bytes, which FITS stores as unsigned
+                    # bytes with TZERO = -128.
+                    numpy_format = numpy_format.replace("u", "i")
+                    self._pseudo_unsigned_ints = True
 
                 # The .base here means we're dropping the shape information,
                 # which is only used to format recarray fields, and is not
