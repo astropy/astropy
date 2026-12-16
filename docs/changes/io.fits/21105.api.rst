@@ -1,0 +1,6 @@
+Binary table columns that store signed bytes as unsigned bytes with
+``TZERO = -128`` (the FITS convention for signed bytes) are now read as
+``int8`` arrays instead of ``float64``, in the same way as images and as
+pseudo-unsigned integer columns. Columns created from ``int8`` arrays with
+``format='B'`` and ``bzero=-128`` are also kept as ``int8`` in memory. Pass
+``uint=False`` to `~astropy.io.fits.open` to get the previous behavior.
