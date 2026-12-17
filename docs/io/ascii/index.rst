@@ -93,7 +93,7 @@ representation of a table, or a list of table lines. The return value
 By default, |read| will try to :ref:`guess the table format <guess_formats>`
 by trying most of the `supported formats`_.
 
-.. Warning::
+.. warning::
 
    Guessing the file format might be convenient, but has two disadvantages:
 

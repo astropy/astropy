@@ -26,7 +26,7 @@ this example:
 By default, |read| will try to `guess the table format <#guess-table-format>`_
 by trying all of the supported formats.
 
-.. Warning::
+.. warning::
 
    Guessing the file format is often slow for large files because the reader
    tries parsing the file with every allowed format until one succeeds.

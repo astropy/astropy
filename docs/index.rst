@@ -37,7 +37,7 @@ the community to develop a robust ecosystem of :ref:`astropy-org-affiliated`
 covering a broad range of needs for astronomical research, data
 processing, and data analysis.
 
-.. Important:: If you use Astropy for work presented in a publication
+.. important:: If you use Astropy for work presented in a publication
    or talk please help the project via proper
    :ref:`astropy-org-acknowledge`.  This also applies to use of
    software or :ref:`astropy-org-affiliated` that depend on the astropy core

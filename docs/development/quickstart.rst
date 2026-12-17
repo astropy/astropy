@@ -261,7 +261,7 @@ You can then commit your all your changes to your local repository with an expla
     git add files-that-you-changed ...
     git commit -m "your commit message goes here"
 
-.. Important:: Never merge changes from ``upstream/main`` into your feature branch. If
+.. important:: Never merge changes from ``upstream/main`` into your feature branch. If
    changes in ``main`` require changes to our code you must :ref:`rebase`.
 
 .. _contributing.push-code:
@@ -326,7 +326,7 @@ again to address any feedback and update your pull request::
 Any ``git push`` will automatically update your pull request with your branch's changes
 and restart the :ref:`Continuous Integration <contributing.ci>` checks.
 
-.. Important:: At this point please read (or at least skim) the sections :ref:`revise
+.. important:: At this point please read (or at least skim) the sections :ref:`revise
     and push`, :ref:`rebase`, and :ref:`squash-if-necessary`. The information here
     covers situations that happen on occasion and can be cause trouble. As always if
     you have questions, ask for help from the maintainer reviewing your PR.
