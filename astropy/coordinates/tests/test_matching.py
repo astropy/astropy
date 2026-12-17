@@ -200,31 +200,40 @@ def test_search_around_sky(
 
 
 def test_nearest_neighbor_sky():
-    idx1, idx2, d2d, d3d = nearest_neighbor_sky(
-        ICRS([4, 2.1] * u.deg, [0, 0] * u.deg, distance=[1, 5] * u.kpc),
-        ICRS([1, 2, 3, 4] * u.deg, [0, 0, 0, 0] * u.deg, distance=[1, 1, 1, 5] * u.kpc),
-        2,
-    )
+    # Each point has one neighbor directly behind it and one 90 deg away, which
+    # makes a 3-4-5 triangle. For the first point the neighbor behind it is the
+    # nearest on the sky, but not in 3D.
+    coo = ICRS([0, 180] * u.deg, [0, 0] * u.deg, distance=[3, 3] * u.kpc)
+    catalog = ICRS([90, 0, 180] * u.deg, [0, 0, 0] * u.deg, distance=[4, 10, 5] * u.kpc)
+    idx1, idx2, d2d, d3d = nearest_neighbor_sky(coo, catalog, 2)
     npt.assert_array_equal(idx1, [0, 0, 1, 1])
-    npt.assert_array_equal(idx2, [3, 2, 1, 2])
-    assert_allclose(d2d, [0, 1, 0.1, 0.9] * u.deg)
-    assert_allclose(d3d, [4.0, 0.01745307, 4.0000019, 4.00015421] * u.kpc)
+    npt.assert_array_equal(idx2, [1, 0, 2, 0])
+    assert_allclose(d2d, [0, 90, 0, 90] * u.deg)
+    assert_allclose(d3d, [10 - 3, 5, 5 - 3, 5] * u.kpc)
+
+
+def test_nearest_neighbor_sky_method():
+    # Neighbors are found in the object the method is called on, with indices in
+    # the same order as `SkyCoord.search_around_sky`. Each point has neighbors 1
+    # and 2 deg away.
+    coo = SkyCoord([10, 20], [0, 0], unit="deg")
+    catalog = SkyCoord([12, 11, 21, 22], [0, 0, 0, 0], unit="deg")
+    idx1, idx2, d2d, _ = catalog.nearest_neighbor_sky(coo, 2)
+    npt.assert_array_equal(idx1, [0, 0, 1, 1])
+    npt.assert_array_equal(idx2, [1, 0, 2, 3])
+    assert_allclose(d2d, [1, 2, 1, 2] * u.deg)
 
 
 def test_nearest_neighbor_sky_errors():
     coo = SkyCoord([1, 2, 3], [0, 0, 0], unit="deg")
     with pytest.raises(ValueError, match="nthneighbor_max must be between 1 and"):
-        nearest_neighbor_sky(coo, coo, 4)
-    with pytest.raises(
-        ValueError,
-        match="nearest_neighbor_sky only supports 1-dimensional coordinate arrays",
-    ):
-        nearest_neighbor_sky(coo.reshape(1, 3), coo, 1)
-    with pytest.raises(
-        ValueError,
-        match="The catalog for coordinate matching cannot be a scalar",
-    ):
-        nearest_neighbor_sky(coo, coo[0], 1)
+        nearest_neighbor_sky(coo, coo, len(coo) + 1)
+    for coords1, coords2 in [(coo.reshape(1, 3), coo), (coo[0], coo), (coo, coo[0])]:
+        with pytest.raises(
+            ValueError,
+            match="nearest_neighbor_sky only supports 1-dimensional coordinate arrays",
+        ):
+            nearest_neighbor_sky(coords1, coords2, 1)
 
 
 @pytest.mark.parametrize(
@@ -392,11 +401,14 @@ def test_search_around_sky_no_dist_input():
 
 def test_nearest_neighbor_sky_no_dist_input():
     # Test that input without distance units results in a
-    # 'dimensionless_unscaled' unit
-    coo = SkyCoord([1, 2, 3], [0, 0, 0], unit="deg")
-    idx1, idx2, d2d, d3d = coo.nearest_neighbor_sky(coo, 1)
-    npt.assert_array_equal(idx1, [0, 1, 2])
-    npt.assert_array_equal(idx2, [0, 1, 2])
+    # 'dimensionless_unscaled' unit. Each point is its own nearest neighbor, and
+    # points 60 deg apart are a distance of 1 apart on the unit sphere.
+    coo = SkyCoord([0, 60], [0, 0], unit="deg")
+    idx1, idx2, d2d, d3d = coo.nearest_neighbor_sky(coo, 2)
+    npt.assert_array_equal(idx1, [0, 0, 1, 1])
+    npt.assert_array_equal(idx2, [0, 1, 1, 0])
+    assert_allclose(d2d, [0, 60, 0, 60] * u.deg)
+    assert_allclose(d3d, [0, 1, 0, 1])
     assert d2d.unit == u.deg
     assert d3d.unit == u.dimensionless_unscaled
 
