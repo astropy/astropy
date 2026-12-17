@@ -455,6 +455,33 @@ def test_replicate():
     sc_init[0] = 6000 * u.AA
     assert_quantity_allclose(sc_init_ref, [6000, 5000] * u.AA)
 
+    # regression test: previously the empty target[:0] and observer[:0] were ignored,
+    # leaving the replicated SpectralCoord with its previous target and observer of
+    # length 3:
+    target = SkyCoord(
+        CartesianRepresentation(
+            np.ones((3, 3)) * u.kpc,
+            differentials={"s": CartesianDifferential(np.ones((3, 3)) * u.km / u.s)},
+        ),
+        frame=ICRS(),
+    )
+    sc_init = SpectralCoord(
+        target.radial_velocity,
+        observer=SkyCoord(
+            x=np.ones(3) * u.kpc,
+            y=np.ones(3) * u.kpc,
+            z=np.ones(3) * u.kpc,
+            v_x=np.ones(3) * u.km / u.s,
+            v_y=np.ones(3) * u.km / u.s,
+            v_z=np.ones(3) * u.km / u.s,
+            representation_type="cartesian",
+            differential_type="cartesian",
+        ),
+        target=target,
+    )
+    assert sc_init[:0].replicate(target=sc_init.target[:0]).target.size == 0
+    assert sc_init[:0].replicate(observer=sc_init.observer[:0]).observer.size == 0
+
 
 def test_with_observer_stationary_relative_to():
     # Simple tests of with_observer_stationary_relative_to to cover different
