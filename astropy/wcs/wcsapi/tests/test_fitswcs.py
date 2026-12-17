@@ -32,7 +32,12 @@ from astropy.utils.data import get_pkg_data_filename
 from astropy.utils.exceptions import AstropyDeprecationWarning, AstropyUserWarning
 from astropy.utils.masked import Masked
 from astropy.wcs.wcs import WCS, WCSLIB_VERSION, FITSFixedWarning, NoConvergence, Sip
-from astropy.wcs.wcsapi.fitswcs import VELOCITY_FRAMES, custom_ctype_to_ucd_mapping
+from astropy.wcs.wcsapi.fitswcs import (
+    CTYPE_TO_UCD1,
+    VELOCITY_FRAMES,
+    custom_ctype_to_ucd_mapping,
+)
+from astropy.wcs.wcsapi.low_level_api import validate_physical_types
 from astropy.wcs.wcsapi.tests.helpers import assert_celestial_component
 
 ###############################################################################
@@ -1778,3 +1783,13 @@ def test_obsgeo_without_observation_time(specsys):
             w.world_axis_object_classes
     else:
         w.world_axis_object_classes
+
+
+def test_ctype_to_ucd1_valid_physical_types():
+    validate_physical_types(CTYPE_TO_UCD1.values())
+
+    wcs = WCS(naxis=1)
+    wcs.wcs.ctype = ["AWAV"]
+    wcs.wcs.cunit = ["nm"]
+    assert wcs.world_axis_physical_types == ["em.wl;obs.atmos"]
+    validate_physical_types(wcs.world_axis_physical_types)

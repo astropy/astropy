@@ -386,7 +386,8 @@ def validate_physical_types(physical_types):
     ----------
     physical_types : iterable of str or None
         The physical types to validate. Each must be `None`, a valid UCD1+
-        physical type, or a string starting with ``custom:``.
+        physical type (single word or semicolon-separated compound words),
+        or a string starting with ``custom:``.
 
     Raises
     ------
@@ -396,8 +397,8 @@ def validate_physical_types(physical_types):
     for physical_type in physical_types:
         if (
             physical_type is not None
-            and physical_type not in VALID_UCDS
             and not physical_type.startswith("custom:")
+            and any(word not in VALID_UCDS for word in physical_type.split(";"))
         ):
             raise ValueError(
                 f"'{physical_type}' is not a valid IOVA UCD1+ physical type. It must be"
