@@ -1115,11 +1115,6 @@ class FITS_rec(np.recarray):
                 elif bzero == 2**63 and format_code == "K":
                     field = np.array(field, dtype=np.uint64)
                     bzero64 = np.uint64(2**63)
-                elif bzero == -128 and format_code == "B" and not _scale:
-                    # Signed bytes: the cast wraps the stored unsigned bytes,
-                    # and adding TZERO in int8 wraps them back to their values.
-                    field = np.array(field, dtype=np.int8)
-                    bzero = np.int8(-128)
                 else:
                     field = np.array(field, dtype=np.float64)
             else:
