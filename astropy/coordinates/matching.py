@@ -12,6 +12,7 @@ from numpy.typing import NDArray
 from astropy.units import Quantity
 
 from .angles import Angle
+from .baseframe import BaseCoordinateFrame
 from .representation import UnitSphericalRepresentation
 from .sky_coordinate import SkyCoord
 
@@ -222,8 +223,10 @@ class CoordinateSearchResult(NamedTuple):
 
     See Also
     --------
+    astropy.coordinates.nearest_neighbour_sky
     astropy.coordinates.search_around_3d
     astropy.coordinates.search_around_sky
+    SkyCoord.nearest_neighbour_sky
     SkyCoord.search_around_3d
     SkyCoord.search_around_sky
     """
@@ -494,30 +497,28 @@ def _get_cartesian_kdtree(coord, attrname_or_kdt="kdtree", forceunit=None):
 
 
 def nearest_neighbour_sky(
-    coords1: SkyCoord,
-    coords2: SkyCoord,
+    coords1: BaseCoordinateFrame | SkyCoord,
+    coords2: BaseCoordinateFrame | SkyCoord,
     nthneighbor_max: int,
-    storekdtree: str = "kdtree_nn",
+    storekdtree: bool | str = "kdtree_nn",
 ) -> CoordinateSearchResult:
     """
     Searches for the ``nthneighbor_max`` nearest neighbours in ``coords2`` of each point in ``coords1``.
-    For finding _just_ the nearest neighbour see ``match_coordinates_sky``.
+    For finding *just* the nearest neighbour see ``match_coordinates_sky``.
 
     Parameters
     ----------
-    coords1 : SkyCoord
-        The first set of coordinates, which will be searched for matches from
-        ``coords2`` within ``nthneighbor_max`` neighbours.
+    coords1 : `~astropy.coordinates.BaseCoordinateFrame` or `~astropy.coordinates.SkyCoord`
+        The first set of coordinates, whose neighbours will be found.
         Must be a one-dimensional coordinate array.
-    coords2 : SkyCoord
-        The second set of coordinates, which will be searched for matches from
-        ``coords1`` within ``nthneighbor_max`` neighbours.
+    coords2 : `~astropy.coordinates.BaseCoordinateFrame` or `~astropy.coordinates.SkyCoord`
+        The second set of coordinates, which will be searched for neighbours.
         Must be a one-dimensional coordinate array.
     nthneighbor_max : int
         The maximum nearest neighbour to be searched.
         If ``coords1`` and ``coords2`` are the same, each point is its own
         nearest neighbour, so use ``nthneighbor_max+1``.
-    storekdtree : str, optional
+    storekdtree : bool or str, optional
         If a string, will store the KD-Tree used in the search with the name
         ``storekdtree`` in ``coords2.cache``. This speeds up subsequent calls
         to this function. If False, the KD-Trees are not saved.
@@ -530,6 +531,16 @@ def nearest_neighbour_sky(
         and physical separations of the pairs. If either set of sources
         lack distances, the physical separation is the 3D distance on
         the unit sphere, rather than a true distance.
+
+    Notes
+    -----
+    This function requires `SciPy <https://www.scipy.org/>`_ to be installed
+    or it will fail.
+
+    In the current implementation, the return values are always sorted in the
+    same order as the ``coords1`` (so ``idx1`` is in ascending order), and then
+    by increasing angular separation.  This is considered an implementation
+    detail, though, so it could change in a future release.
     """
     # Following the structure of `search_around_sky`
     # Difference here is that we query the KD-Tree for `n` neighbours

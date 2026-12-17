@@ -1358,15 +1358,20 @@ class SkyCoord(MaskableShapedLikeNDArray):
         )
 
     def nearest_neighbour_sky(
-        self, searchcoords: "SkyCoord", nthneighbor_max: int
+        self,
+        searchcoords: Union[BaseCoordinateFrame, "SkyCoord"],
+        nthneighbor_max: int,
     ) -> "CoordinateSearchResult":
         """
         Searches for pairs of points that are at most ``nthneighbor_max`` nearest neighbours.
-        For finding _just_ the nearest neighbour see ``match_coordinates_sky``.
+        For finding *just* the nearest neighbour see ``match_coordinates_sky``.
+
+        For more on how to use this (and related) functionality, see the
+        examples in :ref:`astropy-coordinates-separations-matching`.
 
         Parameters
         ----------
-        searchcoords : SkyCoord
+        searchcoords : `~astropy.coordinates.SkyCoord` or `~astropy.coordinates.BaseCoordinateFrame`
             The set of coordinates, which will be searched for matches within
             ``nthneighbor_max`` neighbours.
             Must be a one-dimensional coordinate array.
@@ -1383,11 +1388,31 @@ class SkyCoord(MaskableShapedLikeNDArray):
             and physical separations of the pairs. If either set of sources
             lack distances, the physical separation is the 3D distance on
             the unit sphere, rather than a true distance.
+
+        Notes
+        -----
+        This method requires `SciPy <https://www.scipy.org/>`_ to be
+        installed or it will fail.
+
+        The first set of indices refers to this |SkyCoord| and the second to
+        ``searchcoords``. This is the opposite of
+        :meth:`~astropy.coordinates.SkyCoord.search_around_sky`.
+
+        In the current implementation, the return values are always sorted in
+        the same order as this |SkyCoord|, and then by increasing angular
+        separation.  This is considered an implementation detail, though, so it
+        could change in a future release.
+
+        See Also
+        --------
+        astropy.coordinates.nearest_neighbour_sky
+        SkyCoord.match_to_catalog_sky
+        SkyCoord.search_around_sky
         """
         from .matching import nearest_neighbour_sky
 
         # The neighbours of ``self`` are found in the argument, as in
-        # `match_to_catalog_sky`. 
+        # `match_to_catalog_sky`.
         return nearest_neighbour_sky(
             self,
             searchcoords,
