@@ -70,7 +70,7 @@ Details
    development/ccython
    development/maintainers/index
 
-.. Note:: Parts of this guide were adapted from the
+.. note:: Parts of this guide were adapted from the
     :ref:`pandas developer documentation <pandas:development>`. Astropy is grateful to the ``pandas`` team for their documentation efforts.
 
 {%else%}

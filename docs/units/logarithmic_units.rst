@@ -145,7 +145,7 @@ Here, ``ST`` is shorthand for the ST zero-point flux::
     >>> (-21.1 * u.STmag).to(u.erg/u.s/u.cm**2/u.AA)  # doctest: +FLOAT_CMP
     <Quantity 1. erg / (Angstrom s cm2)>
 
-.. Note::
+.. note::
 
     At present, only magnitudes defined in terms of luminosity or flux are
     implemented, since those do not depend on the filter with which the
@@ -191,7 +191,7 @@ We could have used the central frequency instead::
     >>> fnu  # doctest: +FLOAT_CMP
     <Quantity [5.80636959e-27, 1.30643316e-28, 3.62898099e-29] erg / (Hz s cm2)>
 
-.. Note::
+.. note::
 
     When converting magnitudes to flux densities, the order of operations
     matters; the value of the unit needs to be established *before* the

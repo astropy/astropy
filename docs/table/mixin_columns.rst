@@ -127,7 +127,7 @@ You can conveniently convert |Table| to |QTable| and vice-versa::
   >>> type(t2['velocity'])
   <class 'astropy.table.column.Column'>
 
-.. Note::
+.. note::
 
    To summarize: the **only** difference between `~astropy.table.QTable` and
    `~astropy.table.Table` is the behavior when adding a column that has a
@@ -176,7 +176,7 @@ attribute (e.g., ``t['a'].name``) and can be used interchangeably.
 Likewise in a `~astropy.units.Quantity` object, ``info.dtype``
 attribute refers to the native ``dtype`` attribute of the object.
 
-.. Note::
+.. note::
 
    When writing generalized code that handles column objects which
    might be mixin columns, you must *always* use the ``info``

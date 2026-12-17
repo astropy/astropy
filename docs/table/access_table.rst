@@ -52,7 +52,7 @@ to update the original table data or properties. See also the section on
   t.columns[1]  # Column 1 (which is the 'b' column)
   t.columns[0:2]  # New table with columns 0 and 1
 
-.. Note::
+.. note::
    Although they appear nearly equivalent, there is a factor of two performance
    difference between ``t[1]['a']`` (slower, because an intermediate |Row|
    object gets created) versus ``t['a'][1]`` (faster). Always use the latter
@@ -103,7 +103,7 @@ as follows::
        9.000  10  11
       12.000  13  14
 
-.. Note::
+.. note::
 
    In the example above the ``format``, ``unit``, and ``description``
    attributes of the |Column| were set directly. For :ref:`mixin_columns` like

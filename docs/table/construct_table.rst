@@ -31,7 +31,7 @@ A |Table| can be created without any initial input data or even without any
 initial columns. This is useful for building tables dynamically if the initial
 size, columns, or data are not known.
 
-.. Note::
+.. note::
    Adding rows requires making a new copy of the entire
    table each time, so in the case of large tables this may be slow.
    On the other hand, adding columns is fast.
@@ -286,7 +286,7 @@ newly created |Table| which has a length of one. This is similar to
 the difference between a scalar ``1`` (length 0) and an array such as
 ``np.array([1])`` with length 1.
 
-.. Note::
+.. note::
 
    In the case of input data as a list of dicts or a single |Table| row, you
    can supply the data as the ``data`` argument since these forms

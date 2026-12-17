@@ -65,7 +65,7 @@ Earth ellipsoids used in
 `~astropy.coordinates.BaseBodycentricRepresentation`
 can be customized as described in :ref:`astropy-coordinates-create-geodetic`.
 
-.. Note::
+.. note::
    For information about using and changing the representation of
    `~astropy.coordinates.SkyCoord` objects, see the
    :ref:`astropy-skycoord-representations` section.
@@ -210,7 +210,7 @@ multiplying with and dividing by quantities, and taking dot and cross products,
 as well as adding, subtracting, summing and taking averages of representations,
 and multiplying with matrices.
 
-.. Note:: All arithmetic except the matrix multiplication works with
+.. note:: All arithmetic except the matrix multiplication works with
    non-Cartesian representations as well. For taking the norm, multiplication,
    and division, this uses just the non-angular components, while for the other
    operations the representation is converted to Cartesian internally before
@@ -410,7 +410,7 @@ supply the ``base`` (representation)::
   <SphericalRepresentation (lon, lat, distance) in (rad, rad, kpc)
       (0.0048481, 1.04719246, 1.00000294)>
 
-.. Note:: At present, the differential classes are generally meant to work with
+.. note:: At present, the differential classes are generally meant to work with
    first derivatives, but they do not check the units of the inputs to enforce
    this. Passing in second derivatives (e.g., acceleration values with
    acceleration units) will succeed, but any transformations that occur through
