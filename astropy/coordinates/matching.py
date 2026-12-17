@@ -545,10 +545,9 @@ def nearest_neighbor_sky(
     # Following the structure of `search_around_sky`
     # Difference here is that we query the KD-Tree for `n` neighbors
     if coords1.ndim != 1 or coords2.ndim != 1:
-        msg = "nearest_neighbor_sky only supports 1-dimensional coordinate arrays."
-        if coords1.isscalar or coords2.isscalar:
-            msg += " The catalog for coordinate matching cannot be a scalar or length-0"
-        raise ValueError(msg)
+        raise ValueError(
+            "nearest_neighbor_sky only supports 1-dimensional coordinate arrays."
+        )
 
     if not 1 <= nthneighbor_max <= len(coords2):
         raise ValueError("nthneighbor_max must be between 1 and the length of coords2.")
