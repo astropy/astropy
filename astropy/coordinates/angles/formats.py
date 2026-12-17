@@ -575,4 +575,4 @@ def _decimal_to_sexagesimal_string_array(
         # The infinities were written above, but NaN gets no fields at all.
         # There is room for the shorter string, so this can be done in place.
         out[nan] = "nan"
-    return out
+    return out.astype(f"U{np.strings.str_len(out).max(initial=1)}")

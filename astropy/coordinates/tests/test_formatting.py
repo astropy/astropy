@@ -285,7 +285,7 @@ def test_to_string_vectorized_matches_per_element(monkeypatch, unit, kwargs):
 
     The same call is run twice: once normally, and once with the vectorized
     helper disabled so it falls back to looping over the elements.  The two
-    results must be identical.
+    results must be identical, down to the string width of the dtype.
     """
     angle = Angle(TO_STRING_ANGLES, unit=unit)
     fast = np.asarray(angle.to_string(**kwargs))
@@ -296,6 +296,7 @@ def test_to_string_vectorized_matches_per_element(monkeypatch, unit, kwargs):
     per_element = np.asarray(angle.to_string(**kwargs))
 
     assert_array_equal(fast, per_element)
+    assert fast.dtype == per_element.dtype
 
 
 @pytest.mark.skipif(NUMPY_LT_2_1, reason="vectorized formatter requires NumPy >= 2.1")
