@@ -21,7 +21,7 @@ __all__ = [
     "CoordinateSearchResult",
     "match_coordinates_3d",
     "match_coordinates_sky",
-    "nearest_neighbour_sky",
+    "nearest_neighbor_sky",
     "search_around_3d",
     "search_around_sky",
 ]
@@ -223,10 +223,10 @@ class CoordinateSearchResult(NamedTuple):
 
     See Also
     --------
-    astropy.coordinates.nearest_neighbour_sky
+    astropy.coordinates.nearest_neighbor_sky
     astropy.coordinates.search_around_3d
     astropy.coordinates.search_around_sky
-    SkyCoord.nearest_neighbour_sky
+    SkyCoord.nearest_neighbor_sky
     SkyCoord.search_around_3d
     SkyCoord.search_around_sky
     """
@@ -496,28 +496,28 @@ def _get_cartesian_kdtree(coord, attrname_or_kdt="kdtree", forceunit=None):
     return kdt
 
 
-def nearest_neighbour_sky(
+def nearest_neighbor_sky(
     coords1: BaseCoordinateFrame | SkyCoord,
     coords2: BaseCoordinateFrame | SkyCoord,
     nthneighbor_max: int,
     storekdtree: bool | str = "kdtree_nn",
 ) -> CoordinateSearchResult:
     """
-    Searches for the ``nthneighbor_max`` nearest neighbours in ``coords2`` of each point in ``coords1``.
-    For finding *just* the nearest neighbour see ``match_coordinates_sky``.
+    Searches for the ``nthneighbor_max`` nearest neighbors in ``coords2`` of each point in ``coords1``.
+    For finding *just* the nearest neighbor see ``match_coordinates_sky``.
 
     Parameters
     ----------
     coords1 : `~astropy.coordinates.BaseCoordinateFrame` or `~astropy.coordinates.SkyCoord`
-        The first set of coordinates, whose neighbours will be found.
+        The first set of coordinates, whose neighbors will be found.
         Must be a one-dimensional coordinate array.
     coords2 : `~astropy.coordinates.BaseCoordinateFrame` or `~astropy.coordinates.SkyCoord`
-        The second set of coordinates, which will be searched for neighbours.
+        The second set of coordinates, which will be searched for neighbors.
         Must be a one-dimensional coordinate array.
     nthneighbor_max : int
-        The maximum nearest neighbour to be searched.
+        The maximum nearest neighbor to be searched.
         If ``coords1`` and ``coords2`` are the same, each point is its own
-        nearest neighbour, so use ``nthneighbor_max+1``.
+        nearest neighbor, so use ``nthneighbor_max+1``.
     storekdtree : bool or str, optional
         If a string, will store the KD-Tree used in the search with the name
         ``storekdtree`` in ``coords2.cache``. This speeds up subsequent calls
@@ -543,9 +543,9 @@ def nearest_neighbour_sky(
     detail, though, so it could change in a future release.
     """
     # Following the structure of `search_around_sky`
-    # Difference here is that we query the KD-Tree for `n` neighbours
+    # Difference here is that we query the KD-Tree for `n` neighbors
     if coords1.ndim != 1 or coords2.ndim != 1:
-        msg = "nearest_neighbour_sky only supports 1-dimensional coordinate arrays."
+        msg = "nearest_neighbor_sky only supports 1-dimensional coordinate arrays."
         if coords1.isscalar or coords2.isscalar:
             msg += " The catalog for coordinate matching cannot be a scalar or length-0"
         raise ValueError(msg)
@@ -577,11 +577,11 @@ def nearest_neighbour_sky(
         dist = dist[:, None]
         idx2 = idx2[:, None]
 
-    n_points, n_neighbours = idx2.shape
+    n_points, n_neighbors = idx2.shape
 
     # `idx1` is just the simple index into coords1
     # `idx2` is the index from the tree
-    idx1 = np.repeat(np.arange(n_points), repeats=n_neighbours)
+    idx1 = np.repeat(np.arange(n_points), repeats=n_neighbors)
     idx2 = idx2.ravel()
 
     # Convert cartesian distance to angular separation, the inverse of the

@@ -1357,14 +1357,14 @@ class SkyCoord(MaskableShapedLikeNDArray):
             searcharoundcoords, self, distlimit, storekdtree="_kdtree_3d"
         )
 
-    def nearest_neighbour_sky(
+    def nearest_neighbor_sky(
         self,
         searchcoords: Union[BaseCoordinateFrame, "SkyCoord"],
         nthneighbor_max: int,
     ) -> "CoordinateSearchResult":
         """
-        Searches for pairs of points that are at most ``nthneighbor_max`` nearest neighbours.
-        For finding *just* the nearest neighbour see ``match_coordinates_sky``.
+        Searches for pairs of points that are at most ``nthneighbor_max`` nearest neighbors.
+        For finding *just* the nearest neighbor see ``match_coordinates_sky``.
 
         For more on how to use this (and related) functionality, see the
         examples in :ref:`astropy-coordinates-separations-matching`.
@@ -1373,12 +1373,12 @@ class SkyCoord(MaskableShapedLikeNDArray):
         ----------
         searchcoords : `~astropy.coordinates.SkyCoord` or `~astropy.coordinates.BaseCoordinateFrame`
             The set of coordinates, which will be searched for matches within
-            ``nthneighbor_max`` neighbours.
+            ``nthneighbor_max`` neighbors.
             Must be a one-dimensional coordinate array.
         nthneighbor_max : int
-            The maximum nearest neighbour to be searched.
+            The maximum nearest neighbor to be searched.
             If ``searchcoords`` is this |SkyCoord|, each point is its own
-            nearest neighbour, so use ``nthneighbor_max+1``.
+            nearest neighbor, so use ``nthneighbor_max+1``.
 
         Returns
         -------
@@ -1405,15 +1405,15 @@ class SkyCoord(MaskableShapedLikeNDArray):
 
         See Also
         --------
-        astropy.coordinates.nearest_neighbour_sky
+        astropy.coordinates.nearest_neighbor_sky
         SkyCoord.match_to_catalog_sky
         SkyCoord.search_around_sky
         """
-        from .matching import nearest_neighbour_sky
+        from .matching import nearest_neighbor_sky
 
-        # The neighbours of ``self`` are found in the argument, as in
+        # The neighbors of ``self`` are found in the argument, as in
         # `match_to_catalog_sky`.
-        return nearest_neighbour_sky(
+        return nearest_neighbor_sky(
             self,
             searchcoords,
             nthneighbor_max=nthneighbor_max,
