@@ -1359,11 +1359,12 @@ class SkyCoord(MaskableShapedLikeNDArray):
 
     def nearest_neighbor_sky(
         self,
-        searchcoords: Union[BaseCoordinateFrame, "SkyCoord"],
+        searcharoundcoords: Union[BaseCoordinateFrame, "SkyCoord"],
         nthneighbor_max: int,
     ) -> "CoordinateSearchResult":
         """
-        Searches for pairs of points that are at most ``nthneighbor_max`` nearest neighbors.
+        Searches for the ``nthneighbor_max`` nearest neighbors in this object of
+        each point in a supplied set of points.
         For finding *just* the nearest neighbor see ``match_coordinates_sky``.
 
         For more on how to use this (and related) functionality, see the
@@ -1371,37 +1372,33 @@ class SkyCoord(MaskableShapedLikeNDArray):
 
         Parameters
         ----------
-        searchcoords : `~astropy.coordinates.SkyCoord` or `~astropy.coordinates.BaseCoordinateFrame`
-            The set of coordinates, which will be searched for matches within
-            ``nthneighbor_max`` neighbors.
-            Must be a one-dimensional coordinate array.
+        searcharoundcoords : `~astropy.coordinates.SkyCoord` or `~astropy.coordinates.BaseCoordinateFrame`
+            The coordinates to search around to try to find neighboring points
+            in this |SkyCoord|. This must be a one-dimensional coordinate array.
         nthneighbor_max : int
             The maximum nearest neighbor to be searched.
-            If ``searchcoords`` is this |SkyCoord|, each point is its own
+            If ``searcharoundcoords`` is this |SkyCoord|, each point is its own
             nearest neighbor, so use ``nthneighbor_max+1``.
 
         Returns
         -------
         CoordinateSearchResult
-            A `~typing.NamedTuple` with attributes representing the indices
-            of the elements of found pairs in both source sets and angular
-            and physical separations of the pairs. If either set of sources
-            lack distances, the physical separation is the 3D distance on
-            the unit sphere, rather than a true distance.
+            A `~typing.NamedTuple` with attributes representing the
+            indices of the elements of found pairs in the other set of
+            coordinates and this |SkyCoord| and angular and physical
+            separations of the pairs. If either set of sources lack
+            distances, the physical separation is the 3D distance on the
+            unit sphere, rather than a true distance.
 
         Notes
         -----
         This method requires `SciPy <https://www.scipy.org/>`_ to be
         installed or it will fail.
 
-        The first set of indices refers to this |SkyCoord| and the second to
-        ``searchcoords``. This is the opposite of
-        :meth:`~astropy.coordinates.SkyCoord.search_around_sky`.
-
         In the current implementation, the return values are always sorted in
-        the same order as this |SkyCoord|, and then by increasing angular
-        separation.  This is considered an implementation detail, though, so it
-        could change in a future release.
+        the same order as the ``searcharoundcoords``, and then by increasing
+        angular separation.  This is considered an implementation detail,
+        though, so it could change in a future release.
 
         See Also
         --------
@@ -1411,11 +1408,9 @@ class SkyCoord(MaskableShapedLikeNDArray):
         """
         from .matching import nearest_neighbor_sky
 
-        # The neighbors of ``self`` are found in the argument, as in
-        # `match_to_catalog_sky`.
         return nearest_neighbor_sky(
+            searcharoundcoords,
             self,
-            searchcoords,
             nthneighbor_max=nthneighbor_max,
             storekdtree="_kdtree_nn",
         )
