@@ -145,14 +145,11 @@ def _teardown_log():
 
     # Now for the fun stuff...
     try:
-        logging._acquireLock()
-        try:
+        with logging._lock:
             loggerDict = logging.Logger.manager.loggerDict
-            for key in loggerDict.keys():
+            for key in list(loggerDict):
                 if key == "astropy" or key.startswith("astropy."):
                     del loggerDict[key]
-        finally:
-            logging._releaseLock()
     except Exception:
         pass
 
