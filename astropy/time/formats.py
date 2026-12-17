@@ -2554,7 +2554,7 @@ class TimeDeltaQuantityString(TimeDeltaFormat, TimeUnique):
     - "min": minutes (60 seconds)
     - "s": seconds
 
-    .. Note:: These definitions correspond to physical units of time and are NOT
+    .. note:: These definitions correspond to physical units of time and are NOT
        calendar date intervals. Thus adding "1yr" to "2000-01-01 00:00:00" will give
        "2000-12-31 06:00:00" instead of "2001-01-01 00:00:00".
 

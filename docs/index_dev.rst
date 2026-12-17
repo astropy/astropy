@@ -20,7 +20,7 @@ This is divided into two sections, first a quickstart guide that provides an
 introduction to the development workflow, followed by a number of detailed guides that
 cover provide a deeper dive and a reference for both developers and maintainers.
 
-.. Important:: There are useful ways to contribute to Astropy without diving
+.. important:: There are useful ways to contribute to Astropy without diving
     into the developer workflow which is described here. For an
     overview see the :ref:`astropy-org-contribute` page.
 
@@ -31,7 +31,7 @@ Contributing quickstart
 This section provides a contributing quickstart guide for Astropy. With minor changes the
 process will apply to contributing updates to coordinated and many affiliated packages.
 
-.. Important:: All contributions must comply with our
+.. important:: All contributions must comply with our
     `AI policy  <https://github.com/astropy/astropy-project/blob/main/policies/ai-policy.md>`_.
 
 .. toctree::
@@ -70,7 +70,7 @@ Details
    development/ccython
    development/maintainers/index
 
-.. Note:: Parts of this guide were adapted from the
+.. note:: Parts of this guide were adapted from the
     :ref:`pandas developer documentation <pandas:development>`. Astropy is grateful to the ``pandas`` team for their documentation efforts.
 
 {%else%}

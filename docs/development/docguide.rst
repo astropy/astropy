@@ -117,7 +117,7 @@ automatically get the other main dependencies, including:
 * `Graphviz <http://www.graphviz.org>`_ - generate inheritance graphs (available
   as a conda package or a system install but not in pip)
 
-.. Note::
+.. note::
     Both of the ``pip`` install methods above do not include `Graphviz
     <http://www.graphviz.org>`_.  If you do not install this package separately
     then the documentation build process will produce a very large number of

@@ -29,7 +29,7 @@ https://github.com/jakevdp/PracticalLombScargle/.
 Basic Usage
 ===========
 
-.. Note::
+.. note::
    All frequencies in :class:`~astropy.timeseries.LombScargle` are **not**
    angular frequencies, but rather frequencies of oscillation (i.e., number of
    cycles per unit time).
@@ -511,7 +511,7 @@ see, for example, Baluev 2008 [8]_.
 Peak Significance and False Alarm Probabilities
 ===============================================
 
-.. Note::
+.. note::
    Interpretation of Lomb-Scargle peak significance via false alarm
    probabilities is a subtle subject, and the quantities computed below are
    commonly misinterpreted or misused. For a detailed discussion of periodogram
@@ -554,7 +554,7 @@ signal in the data, we will observe a peak this high or higher approximately
 0.4% of the time, which gives a strong indication that a periodic signal is
 present in the data.
 
-.. Note::
+.. note::
   Users must interpret this probability carefully: it is a measurement
   conditioned on the assumption of the null hypothesis of no signal; in symbols,
   you might write :math:`P({\rm data} \mid {\rm noise-only})`.

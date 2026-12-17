@@ -24,7 +24,7 @@ when enforcing the fast engine by either setting ``fast_reader='force'``
 or explicitly setting any of the :ref:`fast_conversion_opts`, |read|
 will not fall back on an ordinary reader if fast reading fails.
 
-.. Note:: The fast engine only supports ASCII-encoded data, so reading or writing
+.. note:: The fast engine only supports ASCII-encoded data, so reading or writing
     unicode text is not possible with the fast engine. For unicode support with large
     files, consider using the :ref:`Pandas Table I/O interface <table_io_pandas>`.
 
@@ -47,7 +47,7 @@ To disable the fast engine, specify ``fast_reader=False`` or
    >>> t = ascii.read('file.csv', format='csv', fast_reader=False) # doctest: +SKIP
    >>> t.write('file.csv', format='csv', fast_writer=False) # doctest: +SKIP
 
-.. Note:: Guessing and Fast reading
+.. note:: Guessing and Fast reading
 
    By default |read| will try to guess the format of the input data by
    successively trying different formats until one succeeds

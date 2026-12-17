@@ -100,7 +100,7 @@ To disable this engine, use the parameter ``fast_writer``::
 ..
   EXAMPLE END
 
-.. Note::
+.. note::
 
    For most supported formats one can write a masked table and then read it back
    without losing information about the masked table entries. This is

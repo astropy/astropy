@@ -70,7 +70,7 @@ Additional Tips and Tricks
 About Names in `git`_
 =====================
 
-.. Important::
+.. important::
     tl;dr: Never work in your main branch, always work in a feature branch.
 
 `git`_ is a *distributed* version control system. Each clone of

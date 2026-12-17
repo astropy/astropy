@@ -61,7 +61,7 @@ Comments:
   native |Quantity| within the table and brings the full power of
   :ref:`astropy-units` to this column in the table.
 
-.. Note::
+.. note::
 
    If the table data have no units or you prefer to not use |Quantity|, then you
    can use the |Table| class to create tables. The **only** difference between

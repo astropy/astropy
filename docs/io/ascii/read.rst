@@ -26,7 +26,7 @@ this example:
 By default, |read| will try to `guess the table format <#guess-table-format>`_
 by trying all of the supported formats.
 
-.. Warning::
+.. warning::
 
    Guessing the file format is often slow for large files because the reader
    tries parsing the file with every allowed format until one succeeds.
@@ -81,7 +81,7 @@ disable the fast engine::
 For reading very large tables see the section on :ref:`chunk_reading` or
 use `pandas <https://pandas.pydata.org/>`_ (see Note below).
 
-.. Note::
+.. note::
 
    Reading a table which contains unicode characters is supported with the
    pure Python readers by specifying the ``encoding`` parameter. The fast
@@ -921,7 +921,7 @@ them at the end.
       >>> import pathlib
       >>> pathlib.Path.unlink('large_table.csv')
 
-.. Note:: **Performance**
+.. note:: **Performance**
 
   Specifying the ``format`` explicitly and using ``guess=False`` is a good idea
   for large tables. This prevents unnecessary guessing in the typical case

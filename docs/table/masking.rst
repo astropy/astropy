@@ -22,7 +22,7 @@ columns or column slices follow the rules for `operations
 on masked arrays
 <https://numpy.org/doc/stable/reference/maskedarray.generic.html#operations-on-masked-arrays>`_.
 
-.. Note::
+.. note::
 
    Reduction operations like :func:`numpy.sum` or :func:`numpy.mean` follow the
    convention of ignoring masked (invalid) values. This differs from

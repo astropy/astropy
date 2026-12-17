@@ -25,7 +25,7 @@ the development of this class, see
 Basic Usage
 ===========
 
-.. Note::
+.. note::
    As in :class:`~astropy.timeseries.LombScargle`, frequencies in
    :class:`~astropy.timeseries.LombScargleMultiband` are **not**
    angular frequencies, but rather frequencies of oscillation (i.e., number of
@@ -341,7 +341,7 @@ These control the number of sinusoidal terms available to the base model
 (common to all bands) and the number of sinusoidal terms available to each
 bands offset model.
 
-.. Note::
+.. note::
    Either of ``nterms_base`` and ``nterms_band`` may be set to 0, though not
    both. The case when ``nterms_base`` =0 and ``nterms_band`` =1 is a special
    case referred to as the *multi-phase model*, where the base model is reduced

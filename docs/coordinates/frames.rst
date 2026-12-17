@@ -230,7 +230,7 @@ set of coordinates, you will need to make sure that the shapes allow this::
          [(307.71713691, 37.99437664), (231.37407858, 26.36768334),
           ( 85.42187562, 89.6929799 )]]>
 
-.. Note::
+.. note::
    Frames without data have a ``shape`` that is determined by their frame
    attributes. For frames with data, the ``shape`` always is that of the data;
    any non-scalar attributes are broadcast to have matching shapes

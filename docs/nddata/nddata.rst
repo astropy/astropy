@@ -208,7 +208,7 @@ The ``unit`` represents the unit of the data values. It is required to be
     >>> ndd.unit
     Unit("m")
 
-..note::
+.. note::
     Setting the ``unit`` on an instance is not possible.
 
 Uncertainties
