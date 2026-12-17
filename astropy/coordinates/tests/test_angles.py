@@ -19,7 +19,9 @@ from astropy.coordinates import (
     IllegalSecondWarning,
     Latitude,
     Longitude,
+    offset_by,
 )
+from astropy.tests.helper import assert_quantity_allclose
 
 
 def test_create_angles():
@@ -1278,3 +1280,42 @@ def test_angle_pickle_to_string():
     via_pickle = pickle.loads(pickle.dumps(angle))
     via_pickle_string = via_pickle.to_string()  # This used to fail.
     assert via_pickle_string == expected
+
+
+def test_offset_by_broadcasts_lon_only():
+    """Regression test for gh-21078: array lon should broadcast outlat."""
+    lon, lat = offset_by([0, 10] * u.deg, 0 * u.deg, 0 * u.deg, 15 * u.deg)
+    assert lon.shape == lat.shape == (2,)
+    assert lat.flags.writeable
+    assert_quantity_allclose(lon, [0, 10] * u.deg)
+    assert_quantity_allclose(lat, [15, 15] * u.deg)
+
+
+@pytest.mark.parametrize(
+    ("pole", "expected_lon", "expected_lat"),
+    [
+        (90, [150, 150], [80, 70]),
+        (-90, [30, 30], [-80, -70]),
+    ],
+)
+def test_offset_by_pole_array_distance(pole, expected_lon, expected_lat):
+    """Regression test for gh-21079: array distance from a pole."""
+    lon, lat = offset_by(0 * u.deg, pole * u.deg, 30 * u.deg, [10, 20] * u.deg)
+    assert lon.shape == lat.shape == (2,)
+    assert_quantity_allclose(lon, expected_lon * u.deg)
+    assert_quantity_allclose(lat, expected_lat * u.deg)
+
+
+def test_offset_by_mixed_pole_and_non_pole_broadcasting():
+    """Mixed polar/non-polar latitudes with 2D broadcasting."""
+    lon, lat = offset_by(
+        [[0], [10]] * u.deg, [90, 0] * u.deg, 30 * u.deg, [10, 20] * u.deg
+    )
+    assert lon.shape == lat.shape == (2, 2)
+    for i, lon_i in enumerate([0, 10]):
+        for j, (lat_j, dist_j) in enumerate([(90, 10), (0, 20)]):
+            exp_lon, exp_lat = offset_by(
+                lon_i * u.deg, lat_j * u.deg, 30 * u.deg, dist_j * u.deg
+            )
+            assert_quantity_allclose(lon[i, j], exp_lon)
+            assert_quantity_allclose(lat[i, j], exp_lat)
