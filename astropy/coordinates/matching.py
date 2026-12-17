@@ -531,6 +531,8 @@ def nearest_neighbour_sky(
         lack distances, the physical separation is the 3D distance on
         the unit sphere, rather than a true distance.
     """
+    # Following the structure of `search_around_sky`
+    # Difference here is that we query the KD-Tree for `n` neighbours
     if coords1.ndim != 1 or coords2.ndim != 1:
         msg = "nearest_neighbour_sky only supports 1-dimensional coordinate arrays."
         if coords1.isscalar or coords2.isscalar:
@@ -549,6 +551,7 @@ def nearest_neighbour_sky(
     )
     urepr2 = coords2.data.represent_as(UnitSphericalRepresentation)
 
+    # reuse a stored KD-Tree in the same way as `match_coordinates_sky`
     tree = _get_cartesian_kdtree(
         coord=coords2.realize_frame(urepr2),
         attrname_or_kdt=coords2.cache.get(storekdtree, storekdtree),
@@ -558,7 +561,7 @@ def nearest_neighbour_sky(
 
     dist, idx2 = tree.query(xyz1, k=nthneighbor_max)
 
-    # ensure 2D arrays if k=1
+    # query gives 1D arrays if k=1, see also `match_coordinates_3d`
     if nthneighbor_max == 1:
         dist = dist[:, None]
         idx2 = idx2[:, None]
@@ -570,7 +573,8 @@ def nearest_neighbour_sky(
     idx1 = np.repeat(np.arange(n_points), repeats=n_neighbours)
     idx2 = idx2.ravel()
 
-    # Convert cartesian distance to angular separation
+    # Convert cartesian distance to angular separation, the inverse of the
+    # conversion of ``seplimit`` in `search_around_sky`
     sep = Angle(2 * np.arcsin(dist.ravel() / 2), unit="rad").to("deg")
     try:
         dist3d = coords1[idx1].separation_3d(coords2[idx2])

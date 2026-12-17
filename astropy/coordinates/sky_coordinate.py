@@ -1386,6 +1386,8 @@ class SkyCoord(MaskableShapedLikeNDArray):
         """
         from .matching import nearest_neighbour_sky
 
+        # The neighbours of ``self`` are found in the argument, as in
+        # `match_to_catalog_sky`. 
         return nearest_neighbour_sky(
             self,
             searchcoords,
