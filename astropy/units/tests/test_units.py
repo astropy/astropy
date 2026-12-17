@@ -16,7 +16,6 @@ from astropy import units as u
 from astropy.units import cds, imperial, utils
 from astropy.units.required_by_vounit import GsolLum, ksolMass, nsolRad
 from astropy.utils.compat.optional_deps import HAS_ARRAY_API_STRICT, HAS_DASK
-from astropy.utils.exceptions import AstropyDeprecationWarning
 
 FLOAT_EPS = np.finfo(float).eps
 
@@ -330,11 +329,6 @@ def test_register():
     with u.add_enabled_units(foo):
         assert "foo" in u.get_current_unit_registry().registry
     assert "foo" not in u.get_current_unit_registry().registry
-
-
-def test_in_units_deprecation():
-    with pytest.warns(AstropyDeprecationWarning, match=r"Use to\(\) instead\.$"):
-        assert (u.m / u.s).in_units(u.cm / u.s) == 100
 
 
 def test_null_unit():
@@ -791,23 +785,23 @@ def test_repr_latex():
 
 
 def test_operations_with_strings():
-    with pytest.warns(
-        AstropyDeprecationWarning,
+    with pytest.raises(
+        TypeError,
         match=(
-            "^divisions involving a unit and a 'str' instance are deprecated since "
-            r"v7\.1\. Convert '5s' to a unit explicitly\.$"
+            "^divisions involving a unit and a 'str' instance are disallowed since "
+            r"v9\.0\. Convert '5s' to a unit explicitly\.$"
         ),
     ):
-        assert u.m / "5s" == (u.m / (5.0 * u.s))
+        u.m / "5s"
 
-    with pytest.warns(
-        AstropyDeprecationWarning,
+    with pytest.raises(
+        TypeError,
         match=(
-            "^products involving a unit and a 'str' instance are deprecated since "
-            r"v7\.1\. Convert '5s' to a unit explicitly\.$"
+            "^products involving a unit and a 'str' instance are disallowed since "
+            r"v9\.0\. Convert '5s' to a unit explicitly\.$"
         ),
     ):
-        assert u.m * "5s" == (5.0 * u.m * u.s)
+        u.m * "5s"
 
 
 def test_comparison():
@@ -830,29 +824,29 @@ def test_compose_into_arbitrary_units():
 
 
 def test_unit_multiplication_with_string():
-    with pytest.warns(
-        AstropyDeprecationWarning,
+    with pytest.raises(
+        TypeError,
         match=(
-            "^products involving a unit and a 'str' instance are deprecated since "
-            r"v7\.1\. Convert 'kg' to a unit explicitly\.$"
+            "^products involving a unit and a 'str' instance are disallowed since "
+            r"v9\.0\. Convert 'kg' to a unit explicitly\.$"
         ),
     ):
-        assert "kg" * u.cm == u.kg * u.cm
-    with pytest.warns(AstropyDeprecationWarning, match="^products involving .* 'str'"):
-        assert u.cm * "kg" == u.cm * u.kg
+        "kg" * u.cm
+    with pytest.raises(TypeError, match="^products involving .* 'str'"):
+        u.cm * "kg"
 
 
 def test_unit_division_by_string():
-    with pytest.warns(
-        AstropyDeprecationWarning,
+    with pytest.raises(
+        TypeError,
         match=(
-            "^divisions involving a unit and a 'str' instance are deprecated since "
-            r"v7\.1\. Convert 'kg' to a unit explicitly\.$"
+            "^divisions involving a unit and a 'str' instance are disallowed since "
+            r"v9\.0\. Convert 'kg' to a unit explicitly\.$"
         ),
     ):
-        assert "kg" / u.cm == u.kg / u.cm
-    with pytest.warns(AstropyDeprecationWarning, match="^divisions involving .* 'str'"):
-        assert u.cm / "kg" == u.cm / u.kg
+        "kg" / u.cm
+    with pytest.raises(TypeError, match="^divisions involving .* 'str'"):
+        u.cm / "kg"
 
 
 def test_sorted_bases():
@@ -1254,11 +1248,6 @@ def test_dask_arrays():
     assert isinstance(data3, da.core.Array)
 
     assert_allclose(data3.compute(), [-272.15, -271.15, -270.15])
-
-
-def test_get_format_name_deprecation():
-    with pytest.warns(AstropyDeprecationWarning, match=r"Use to_string\(\) instead\.$"):
-        assert u.m.get_format_name("fits") == "m"
 
 
 def test_comparison_dimensionless_with_np_ma_masked():
