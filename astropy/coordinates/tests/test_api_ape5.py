@@ -19,6 +19,7 @@ from astropy import coordinates as coords
 from astropy import time
 from astropy import units as u
 from astropy.tests.helper import assert_quantity_allclose as assert_allclose
+from astropy.tests.helper import skip_if_all_sesame_down
 from astropy.units import allclose
 from astropy.utils.compat.optional_deps import HAS_SCIPY
 
@@ -453,6 +454,8 @@ def test_highlevel_api():
 
 @pytest.mark.remote_data
 def test_highlevel_api_remote():
+    skip_if_all_sesame_down()
+
     m31icrs = coords.SkyCoord.from_name("M31", frame="icrs")
 
     m31str = str(m31icrs)

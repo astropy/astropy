@@ -7,6 +7,7 @@ from the installed astropy.  It makes use of the |pytest| testing framework.
 import os
 import pickle
 import sys
+import urllib.request
 
 import pytest
 
@@ -22,6 +23,8 @@ __all__ = [
     "generic_recursive_equality_test",
     "pickle_protocol",
     "require_subprocess",
+    "skip_if_all_sesame_down",
+    "skip_if_any_sesame_down",
 ]
 
 
@@ -149,6 +152,39 @@ def assert_quantity_allclose(actual, desired, rtol=1.0e-7, atol=None, **kwargs):
     np.testing.assert_allclose(
         *_unquantify_allclose_arguments(actual, desired, rtol, atol), **kwargs
     )
+
+
+def skip_if_all_sesame_down():
+    """Skip the current test unless at least one Sesame mirror responds."""
+    # Local import to avoid potential circular import problems.
+    from astropy.coordinates.name_resolve import sesame_url
+    from astropy.utils.data import conf
+
+    for url in sesame_url.get():
+        try:
+            with urllib.request.urlopen(url, timeout=conf.remote_timeout) as response:
+                if response.getcode() == 200:
+                    return
+        except OSError:
+            # URLError, HTTPError, and TimeoutError are all OSError subclasses
+            continue
+    pytest.skip("All Sesame mirrors appear to be down")
+
+
+def skip_if_any_sesame_down():
+    """Skip the current test unless all Sesame mirrors respond."""
+    # Local import to avoid potential circular import problems.
+    from astropy.coordinates.name_resolve import sesame_url
+    from astropy.utils.data import conf
+
+    for url in sesame_url.get():
+        try:
+            with urllib.request.urlopen(url, timeout=conf.remote_timeout) as response:
+                if response.getcode() != 200:
+                    pytest.skip("A Sesame mirror appear to be down")
+        except OSError:
+            # URLError, HTTPError, and TimeoutError are all OSError subclasses
+            pytest.skip("A Sesame mirror appear to be down")
 
 
 _skip_docstring_tests_with_optimized_python = pytest.mark.skipif(
