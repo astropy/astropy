@@ -214,6 +214,7 @@ class ToFromMappingTestMixin(ToFromTestMixinBase):
         # but the metadata is the same
         assert got.meta == cosmo.meta
 
+    @pytest.mark.filterwarnings("ignore::ResourceWarning")
     @pytest.mark.parametrize("format", [True, False, None, "mapping"])
     def test_is_equivalent_to_mapping(self, cosmo, to_format, format):
         """Test :meth:`astropy.cosmology.Cosmology.is_equivalent`.
