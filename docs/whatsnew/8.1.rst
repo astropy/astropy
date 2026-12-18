@@ -30,9 +30,9 @@ By the numbers, since v8.0:
 
 .. release-summary-start
 
-* 1125 commits have been added
-* 374 issues have been closed
-* 209 pull requests have been merged
+* 1131 commits have been added
+* 379 issues have been closed
+* 211 pull requests have been merged
 * 84 contributors have helped improve the package
 * 40 of which are new contributors
 
