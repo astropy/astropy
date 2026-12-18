@@ -10,14 +10,18 @@ Ref: https://journals.aas.org/mrt-standards
 
 import re
 import warnings
+from dataclasses import dataclass, replace
+from enum import Enum, auto
 from io import StringIO
 from string import Template
 from textwrap import wrap
+from typing import Literal, Protocol, Self, assert_never, cast, final
 
 import numpy as np
 
 from astropy import units as u
 from astropy.table import Column, MaskedColumn, Table
+from astropy.utils.exceptions import AstropyDeprecationWarning
 from astropy.utils.masked import Masked
 
 from . import cds, core, fixedwidth
@@ -46,6 +50,411 @@ MRT_TEMPLATE = [
     "Notes:",
     "--------------------------------------------------------------------------------",
 ]
+
+
+type _SquareBracket = Literal["[", "]"]
+type _OrderFlag = Literal["+", "+=", "-", "-="]
+
+
+class _ColumnType(Enum):
+    INTEGER = auto()
+    FLOAT = auto()
+    STRING = auto()
+
+
+class _Exportable(Protocol):
+    def export(self) -> str: ...
+
+
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _Blank:
+    def export(self) -> Literal[""]:
+        return ""
+
+
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _NumericalRange[N: (int, float)]:
+    opener: _SquareBracket
+    closer: _SquareBracket
+    lo: N | None = None
+    hi: N | None = None
+
+    def export(self) -> str:
+        match self.lo, self.hi:
+            case None, None:
+                sep = ""
+            case _:
+                sep = "/"
+        return (
+            f"{self.opener}"
+            f"{self.lo if self.lo is not None else ''}"
+            f"{sep}"
+            f"{self.hi if self.hi is not None else ''}"
+            f"{self.closer}"
+        )
+
+
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _CharacterSet:
+    allowlist: set[str]
+
+    def export(self) -> str:
+        return f"[{''.join(sorted(self.allowlist))}]"
+
+
+_ANY_LIMITS_PATTERN = (
+    r"(?P<opener>\[|\])"
+    r"(?P<content>.*)"
+    r"(?P<closer>\[|\])"
+)
+_ANY_LIMITS_REGEXP = re.compile(_ANY_LIMITS_PATTERN)
+
+
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _Limits:
+    opener: _SquareBracket
+    closer: _SquareBracket
+    content: str
+
+    @classmethod
+    def from_str(cls, expr: str, /) -> Self:
+        if (m := _ANY_LIMITS_REGEXP.fullmatch(expr)) is None:
+            raise ValueError(f"invalid limits expression {expr!r}")
+
+        return cls(
+            opener=cast(_SquareBracket, m.group("opener")),
+            closer=cast(_SquareBracket, m.group("closer")),
+            content=m.group("content"),
+        )
+
+    def as_numerical_range[N: (int, float)](
+        self, tp: type[N], /
+    ) -> "_NumericalRange[N]":
+        if not self.content:
+            return _NumericalRange(
+                opener=self.opener, closer=self.closer, lo=None, hi=None
+            )
+
+        sep_candidates: list[str] = re.findall(r"/|,", self.content)
+        if len(sep_candidates) != 1:
+            raise ValueError(
+                f"Failed to parse {self.content!r} as a numerical range "
+                "(could not determine separator used)"
+            )
+        sep = sep_candidates[0]
+        lo_str, _, hi_str = self.content.partition(sep)
+
+        exceptions: list[Exception] = []
+
+        lo: N | None
+        if lo_str:
+            try:
+                lo = tp(lo_str)
+            except Exception as exc:
+                exceptions.append(exc)
+        else:
+            lo = None
+
+        hi: N | None
+        if hi_str:
+            try:
+                hi = tp(hi_str)
+            except Exception as exc:
+                exceptions.append(exc)
+        else:
+            hi = None
+
+        if len(exceptions) > 1:
+            raise ExceptionGroup(
+                "multiple issues while converting limits to numerical range", exceptions
+            )
+        elif exceptions:
+            raise exceptions[0]
+
+        return _NumericalRange(opener=self.opener, closer=self.closer, lo=lo, hi=hi)
+
+    def as_character_set(self) -> _CharacterSet:
+        exceptions: list[Exception] = []
+        if self.opener != "[":
+            exceptions.append(
+                ValueError(
+                    f"opener {self.opener!r} is not allowed for a character set (expected '[')"
+                )
+            )
+
+        if self.closer != "]":
+            exceptions.append(
+                ValueError(
+                    f"closer {self.closer!r} is not allowed for a character set (expected ']')"
+                )
+            )
+
+        if not self.content:
+            exceptions.append(ValueError("a character set cannot be empty"))
+
+        if len(exceptions) > 1:
+            raise ExceptionGroup(
+                "multiple issues while converting limits to character set", exceptions
+            )
+        elif exceptions:
+            raise exceptions[0]
+
+        # any duplicate is silently dropped here
+        return _CharacterSet(allowlist=set(self.content))
+
+
+_ANY_NULL_EXPR_PATTERN = (
+    r"(?P<null_flag>[\?!])"
+    # if the null flag is '?' we can match what follows as a null value
+    r"("
+    r"(?<=\?)="  # positive lookbehind
+    r"("
+    # there are 2 ways to represent a null value. Try to match either, from
+    # stricter to looser.
+    # 1. with quotes, whitespace characters are allowed, but the quote
+    # character itself isn't
+    r"(?P<null_quote>[\"'])(?P<null_value_quoted>[^(?P=null_quote)]+)(?P=null_quote)"
+    r"|"
+    # 2. without quotes, a null value is trivially terminated by any whitespace
+    # TODO: refine this pattern so an order flag also terminates the value ?
+    r"(?P<null_value_bare>\S+)"
+    r")"
+    r")?"
+)
+_ANY_NULL_EXPR_REGEXP = re.compile(_ANY_NULL_EXPR_PATTERN)
+
+
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _NullExpression:
+    flag: Literal["?", "!"] | None = None
+    value: str | None = None
+
+    def __post_init__(self) -> None:
+        exceptions: list[Exception] = []
+        if self.flag not in {"?", "!", None}:
+            exceptions.append(
+                ValueError(
+                    f"invalid null flag {self.flag!r} "
+                    "(expected one of {'?', '!', None})"
+                )
+            )
+        if self.flag != "?" and self.value is not None:
+            exceptions.append(
+                ValueError(
+                    f"did not except null value {self.value!r} "
+                    f"following null flag {self.flag!r}"
+                )
+            )
+
+        if len(exceptions) > 1:
+            raise ExceptionGroup("multiple issues with null expression", exceptions)
+        elif exceptions:
+            raise exceptions[0]
+
+    @classmethod
+    def from_str(cls, expr: str, /) -> Self:
+        if (m := _ANY_NULL_EXPR_REGEXP.fullmatch(expr)) is None:
+            raise ValueError(f"invalid null expression {expr!r}")
+
+        value: str | None = m.group("null_value_quoted") or m.group("null_value_bare")
+
+        match flag := m.group("null_flag"):
+            case None:
+                return cls()
+            case "?":
+                return cls(flag=flag, value=value)
+            case "!":
+                assert value is None  # redundant sanity check
+                return cls(flag=flag)
+            case _:  # pragma: no coverage
+                raise AssertionError(
+                    "Failed to parse null flag. Please report this as a bug."
+                )
+
+    def export(self) -> str:
+        return f"{self.flag or ''}{f'={self.value}' if self.value is not None else ''}"
+
+
+_EXPLANATIONS_REGEXP = re.compile(
+    r"\s*"
+    rf"(?P<limits>{_ANY_LIMITS_PATTERN})?"
+    r"\s*"
+    rf"(?P<null_expr>{_ANY_NULL_EXPR_PATTERN})?"
+    r"\s*"
+    r"(?P<order_flag>[+-]=?)?"
+    r"\s*"
+    r"(?P<body>(?s:.+))?",
+)
+
+_MARKUP_REGEXPS = frozenset(
+    {
+        _ANY_LIMITS_REGEXP,
+        _ANY_NULL_EXPR_REGEXP,
+    }
+)
+
+
+@staticmethod
+def _normalize_whitespace(s: str) -> str:
+    return re.sub(r"\s+", " ", s).strip()
+
+
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _Explanation:
+    limits: _Limits | None = None
+    null: _NullExpression | None = None
+    order_flag: _OrderFlag | None = None
+    body: str | None = None
+
+    def __post_init__(self) -> None:
+        # init-level normalization
+        original_body = self.body
+        if self.body is not None:
+            # normalize whitespace and newlines
+            object.__setattr__(self, "body", _normalize_whitespace(self.body) or None)
+
+        # (in)validation
+        warnings_: list[tuple[str, type[Warning]]] = []
+        exceptions: list[Exception] = []
+        if self.order_flag not in {"+", "+=", "-", "-=", None}:
+            exceptions.append(
+                ValueError(
+                    f"invalid order flag {self.order_flag!r} "
+                    "(expected one of {'+', '+=', '-', '-=', None})"
+                )
+            )
+
+        elif self.order_flag is not None and self.limits is None:
+            exceptions.append(
+                ValueError(
+                    f"setting an order flag (found {self.order_flag!r}) "
+                    "is not allowed without a limit block."
+                )
+            )
+
+        if self.body is None:
+            w = (
+                (
+                    "Explanation body is missing "
+                    "(could be empty or pure whitespace). "
+                    "This is deprecated since astropy 9.0.0 and "
+                    "will be rejected in a future version."
+                ),
+                AstropyDeprecationWarning,
+            )
+            warnings_.append(w)
+
+        elif (not self.null and self.limits is None and self.order_flag is None) and (
+            any(regexp.match(self.body) for regexp in _MARKUP_REGEXPS)
+        ):
+            w = (
+                (
+                    "Explanation object doesn't appear stable to export/import "
+                    "roundtrips. This may indicate misuse of special characters. "
+                    "This will be a hard error in a future version.\n"
+                    "If you believe this warning to be spurious, "
+                    "please report this as a bug to astropy developers."
+                ),
+                AstropyDeprecationWarning,
+            )
+            warnings_.append(w)
+
+        for msg, category in warnings_:
+            # stacklevel=1 is the only somewhat useful value possible within
+            # this method, because __init__ is generated and cannot be
+            # included in tracebacks
+            warnings.warn(msg, category, stacklevel=1)
+
+        if len(exceptions) > 1:
+            raise ExceptionGroup("multiple issues with explanation fields", exceptions)
+        elif exceptions:
+            raise exceptions[0]
+
+    @classmethod
+    def from_str(cls, s: str, /) -> Self:
+        if (match := _EXPLANATIONS_REGEXP.match(s)) is None:  # pragma: no coverage
+            # the 'body' group is supposed to accept any valid *single-line* str
+            # thus, we don't *expect* this branch to be reachable,
+            # though it is useful in debugging and static analysis
+            raise ValueError(
+                f"Failed to match {s!r} against explanation regexp. "
+                "Please report this as a bug."
+            )
+
+        match match.group("limits"):
+            case None:
+                limits = None
+            case str(expr):
+                limits = _Limits.from_str(expr)
+            case _ as unreachable:  # pragma: no cover
+                # at the time of writing, typeshed's annotations for Match.group
+                # are insufficiently precise for type checkers to confirm this
+                # branch as unreachable at static analysis time, but it really is
+                assert_never(unreachable)  # ty: ignore
+
+        match match.group("null_expr"):
+            case None:
+                null = None
+            case str(expr):
+                null = _NullExpression.from_str(expr)
+            case _ as unreachable:  # pragma: no cover
+                assert_never(unreachable)  # ty: ignore
+
+        return cls(
+            body=match.group("body"),
+            limits=limits,
+            order_flag=cast(_OrderFlag, match.group("order_flag")),
+            null=null,
+        )
+
+    def constrained_to(self, tp: _ColumnType, /) -> _Exportable:
+        limits: _Exportable
+        if self.limits is None:
+            limits = _Blank()
+        else:
+            L = self.limits
+            match tp:
+                case _ColumnType.INTEGER:
+                    limits = L.as_numerical_range(int)
+                case _ColumnType.FLOAT:
+                    limits = L.as_numerical_range(float)
+                case _ColumnType.STRING:
+                    limits = L.as_character_set()
+                case _ as unreachable:
+                    assert_never(unreachable)
+
+        return _TypedExplanation(
+            limits=limits,
+            null=self.null or _Blank(),
+            order_flag=self.order_flag,
+            body=self.body,
+        )
+
+
+@final
+@dataclass(kw_only=True, frozen=True, slots=True)
+class _TypedExplanation:
+    limits: _Exportable = _Blank()
+    null: _Exportable = _Blank()
+    order_flag: _OrderFlag | None = None
+    body: str | None = None
+
+    def export(self) -> str:
+        elements = [
+            f"{self.limits.export()}",
+            f"{self.null.export()}",
+            f"{self.order_flag or ''}",
+            f"{self.body or ''}",
+        ]
+        # TODO: only add a space before body
+        # this isn't hard to do *here*, but requires fine tuning in parsing
+        return _normalize_whitespace(" ".join(elements))
 
 
 class MrtSplitter(fixedwidth.FixedWidthSplitter):
@@ -290,7 +699,9 @@ class MrtHeader(cds.CdsHeader):
                 col.formatted_width = max(len(sval) for sval in col.str_vals)
 
             # Set MRTColumn type, size and format.
+            tp: _ColumnType
             if np.issubdtype(col.dtype, np.integer):
+                tp = _ColumnType.INTEGER
                 # Integer formatter
                 self._set_column_val_limits(col)
                 # If ``formats`` not passed.
@@ -301,12 +712,14 @@ class MrtHeader(cds.CdsHeader):
                     col.format = ">" + col.fortran_format[1:]
 
             elif np.issubdtype(col.dtype, np.dtype(float).type):
+                tp = _ColumnType.FLOAT
                 # Float formatter
                 self._set_column_val_limits(col)
                 self.column_float_formatter(col)
 
             else:
                 # String formatter, ``np.issubdtype(col.dtype, str)`` is ``True``.
+                tp = _ColumnType.STRING
                 dtype = col.dtype.str
                 if col.has_null:
                     mcol = col
@@ -330,14 +743,25 @@ class MrtHeader(cds.CdsHeader):
 
             # Set column description.
             if col.description is not None:
-                description = col.description
+                description = _Explanation.from_str(col.description)
             else:
-                description = "Description of " + col.name
+                description = _Explanation(body=f"Description of {col.name}")
 
             # Set null flag in column description
-            nullflag = ""
             if col.has_null:
-                nullflag = "?"
+                null = description.null or _NullExpression()
+
+                match null.flag:
+                    case "?":
+                        pass
+                    case "!":
+                        raise RuntimeError  # placeholder exception
+                    case None:
+                        description = replace(description, null=replace(null, flag="?"))
+                    case _ as unreachable:
+                        assert_never(unreachable)
+
+            normalized_description = description.constrained_to(tp).export()
 
             # Set column unit
             if col.unit is not None:
@@ -353,12 +777,9 @@ class MrtHeader(cds.CdsHeader):
             else:
                 col_unit = "---"
 
-            if nullflag != "":
-                description = f"{nullflag} {description}"
-
             # Find the maximum label and description column widths.
             max_label_width = max(len(col.name), max_label_width)
-            max_descrip_size = max(len(description), max_descrip_size)
+            max_descrip_size = max(len(normalized_description), max_descrip_size)
 
             # Add a row for the Sign of Declination in the bbb table
             if col.name == "DEd":
@@ -380,10 +801,10 @@ class MrtHeader(cds.CdsHeader):
                     singlebfmt.format(startb)
                     if startb == endb
                     else fmtb.format(startb, endb),
-                    "" if col.fortran_format is None else col.fortran_format,
+                    col.fortran_format or "",
                     col_unit,
-                    "" if col.name is None else col.name,
-                    description,
+                    col.name or "",
+                    normalized_description,
                 ]
             )
             startb = endb + 2
