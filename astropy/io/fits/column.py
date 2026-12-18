@@ -1626,21 +1626,28 @@ class ColDefs(NotifierMixin):
             col_array = array.view(np.ndarray)[cname]
             # An ``int8`` field maps to a logical ('L') column, and can be
             # either raw FITS storage (e.g. ``FITS_rec.view(np.ndarray)``)
-            # or the user's own integer values (e.g. an ``int8`` column of
-            # a `~astropy.table.Table`).  Only if every value is a valid
+            # or the user's own integer values (e.g. an ``int8`` structured
+            # array).  Only if every value is a valid
             # FITS logical byte (b'T'/b'F'/b'\x00') and at least one is
             # b'T' or b'F' is it taken as raw storage and viewed as ``|S1``.
             # An all-zero field is user values (all False), not all NULL.
             # Otherwise it is validated like any other integer input: values
             # of 0 and 1 are accepted and anything else is deprecated.
+            # A ``FITS_rec`` is always raw storage, so it is viewed as ``|S1``
+            # without checking its values, which would make slicing it O(N).
             # ``getattr(...) == "L"`` avoids the format object's
             # ``__eq__`` which would try to reparse "L" through the
             # ASCII format constructor for ASCII tables.
             if (
                 getattr(format, "format", None) == "L"
                 and col_array.dtype == np.int8
-                and np.isin(col_array, _VALID_LOGICAL_BYTES).all()
-                and col_array.any()
+                and (
+                    skip_validation
+                    or (
+                        np.isin(col_array, _VALID_LOGICAL_BYTES).all()
+                        and col_array.any()
+                    )
+                )
             ):
                 col_array = col_array.view("S1")
             c = Column(
