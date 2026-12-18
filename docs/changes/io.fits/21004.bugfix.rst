@@ -1,1 +1,0 @@
-Preserve comments for CHECKSUM and DATASUM if they are not the default ones.
