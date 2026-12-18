@@ -641,6 +641,15 @@ def test_write_table_only_roundtrip():
     assert np.all(table2 == table)
 
 
+def test_html_htmldict_none():
+    table = Table([[1, 2], ["a", "b"]], names=("C1", "C2"))
+    out_none = StringIO()
+    out_default = StringIO()
+    table.write(out_none, format="ascii.html", htmldict=None)
+    table.write(out_default, format="ascii.html")
+    assert out_none.getvalue() == out_default.getvalue()
+
+
 @pytest.mark.skipif(not HAS_BS4, reason="requires BeautifulSoup4")
 def test_multicolumn_read():
     """

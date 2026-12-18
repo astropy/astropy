@@ -338,15 +338,15 @@ class HTML(core.BaseReader):
 
     max_ndim = 2  # HTML supports writing 2-d columns with shape (n, m)
 
-    def __init__(self, htmldict={}):
+    def __init__(self, htmldict=None):
         """
         Initialize classes for HTML reading and writing.
         """
         super().__init__()
-        self.html = deepcopy(htmldict)
-        if "multicol" not in htmldict:
+        self.html = {} if htmldict is None else deepcopy(htmldict)
+        if "multicol" not in self.html:
             self.html["multicol"] = True
-        if "table_id" not in htmldict:
+        if "table_id" not in self.html:
             self.html["table_id"] = 1
         self.inputter.html = self.html
 
