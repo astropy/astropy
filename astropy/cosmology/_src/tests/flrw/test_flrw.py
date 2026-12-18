@@ -81,6 +81,7 @@ class TestFLRW(FLRWTest):
         FLRW, include_private=True, include_z2=False
     ) - {"w"}
 
+    @pytest.mark.filterwarnings("ignore::ResourceWarning")
     @pytest.mark.skipif(not HAS_SCIPY, reason="scipy is not installed")
     @pytest.mark.parametrize("z, exc", invalid_zs)
     @pytest.mark.parametrize("method", sorted(_FLRW_redshift_methods))

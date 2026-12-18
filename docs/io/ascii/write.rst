@@ -321,15 +321,21 @@ To customize the number of significant digits, presicions should therefore be sp
 for milliarcsecond accuracy. Note that the forms with leading zeros for the seconds and
 including the sign for latitudes are recommended for better consistency and readability.
 
+.. testsetup::
+
+   >>> from astropy.coordinates import SkyCoord
+   >>> table['coord'] = [SkyCoord("22h2m15.45s", "−61d39m34.64s"),  # Source: Wikipedia
+   ...                   SkyCoord("12h48m15.20s", "+17d46m26.20s")]  # Source: Chandra press release
+
 The following code illustrates the above.
 
   >>> from astropy.coordinates import SkyCoord
   >>> table['coord'] = [SkyCoord.from_name('ASASSN-15lh'),
-  ...                   SkyCoord.from_name('ASASSN-14li')]  # doctest: +REMOTE_DATA
+  ...                   SkyCoord.from_name('ASASSN-14li')]  # doctest: +SKIP
   >>> table.write('coord_cols.dat', format='ascii.mrt')     # doctest: +SKIP
-  >>> table['coord'] = table['coord'].geocentrictrueecliptic  # doctest: +REMOTE_DATA
+  >>> table['coord'] = table['coord'].geocentrictrueecliptic
   >>> table['Temperature'].format = '.5E' # Set default column format.
-  >>> table.write('ecliptic_cols.dat', format='ascii.mrt')    # doctest: +SKIP
+  >>> table.write('ecliptic_cols.dat', format='ascii.mrt')  # doctest: +SKIP
 
 After execution, the contents of ``coords_cols.dat`` will be::
 
@@ -401,7 +407,7 @@ The following example shows a similar situation, using the option to send the ou
   >>> outtab.rename_column('error', 'e_Flux')
   >>> # re-order so that related columns are placed next to each other.
   >>> outtab = outtab['Name', 'Obs', 'coord', 'Cadence', 'nH', 'magnitude',
-  ...                 'Temperature', 'Flux', 'e_Flux']  # doctest: +REMOTE_DATA
+  ...                 'Temperature', 'Flux', 'e_Flux']
 
   >>> ascii.write(outtab, format='mrt')  # doctest: +SKIP
   Title:
@@ -435,8 +441,8 @@ The following example shows a similar situation, using the option to send the ou
 
     The MRT writer currently supports automatic writing of a single coordinate column
     in ``Tables``. For tables with more than one coordinate column of a given kind
-    (e.g. equatorial, galactic or ecliptic), only the first found coordinate column
+    (e.g., equatorial, galactic, or ecliptic), only the first found coordinate column
     will be decomposed into its component columns, and the rest of the coordinate
     columns of the same type will be converted to string columns. Thus users should take
-    care that the additional coordinate columns are dealt with (e.g. by converting them
+    care that the additional coordinate columns are dealt with (e.g., by converting them
     to unique ``float``-valued columns) before using ``SkyCoord`` methods.

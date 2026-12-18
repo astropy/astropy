@@ -46,6 +46,7 @@ from astropy.coordinates.tests.helper import skycoord_equal
 from astropy.coordinates.transformations import FunctionTransform
 from astropy.io import fits
 from astropy.tests.helper import assert_quantity_allclose as assert_allclose
+from astropy.tests.helper import skip_if_all_sesame_down
 from astropy.time import Time
 from astropy.units import allclose as quantity_allclose
 from astropy.utils.compat.optional_deps import HAS_SCIPY
@@ -1923,6 +1924,8 @@ def test_constellations():
 
 @pytest.mark.remote_data
 def test_constellations_with_nameresolve():
+    skip_if_all_sesame_down()
+
     assert SkyCoord.from_name("And I").get_constellation(short_name=True) == "And"
 
     # you'd think "And ..." should be in Andromeda.  But you'd be wrong.
