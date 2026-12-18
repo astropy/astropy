@@ -130,6 +130,7 @@ class ToFromTableTestMixin(ToFromTestMixinBase):
         got = from_format(tbl)
         assert got == cosmo
 
+    @pytest.mark.filterwarnings("ignore::ResourceWarning")
     def test_fromformat_table_subclass_partial_info(
         self, cosmo_cls, cosmo, from_format, to_format
     ):
