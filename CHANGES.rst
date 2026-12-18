@@ -1,3 +1,74 @@
+Version 8.0.4 (2026-12-18)
+==========================
+
+Bug Fixes
+---------
+
+astropy.coordinates
+^^^^^^^^^^^^^^^^^^^
+
+- ``Angle.to_string``, and so ``SkyCoord.to_string``, no longer gives a spurious
+  ``RuntimeWarning: invalid value encountered in do_format`` with some Python
+  builds, such as the x86_64 Linux builds that uv installs. [#20618]
+
+astropy.io.ascii
+^^^^^^^^^^^^^^^^
+
+- The HTML reader now treats ``colspan`` values below 1 as 1 as browsers do.
+  Previously ``colspan=0`` made the reader hang. [#20950]
+
+astropy.io.fits
+^^^^^^^^^^^^^^^
+
+- Headers with ``CONTINUE`` cards that have no space between the keyword and
+  the string, such as ``CONTINUE'text'``, can now be read. Verification reports
+  these cards as not FITS standard, and fixing them rewrites them with two
+  spaces after ``CONTINUE``. [#20800]
+
+- Fixed a bug that caused dask arrays to be silently written as zeros when
+  writing FITS files with a dask scheduler that runs tasks in other processes,
+  such as the ``processes`` scheduler or ``dask.distributed``. [#20837]
+
+- Improved the validation of tile-compressed images so that ``PLIO_1`` and
+  ``RICE_1`` compressed data with an invalid or inconsistent tile size, block
+  size or length, and quantized data with an invalid ``ZDITHER0`` or number of
+  bytes per pixel, are handled correctly or raise a ``ValueError``. [#20930]
+
+- Preserve comments for CHECKSUM and DATASUM if they are not the default ones. [#21004]
+
+- ``BinTableHDU.load()`` and ``BinTableHDU.dump()`` now close the files they open
+  when reading or writing them fails, instead of leaving them open until garbage
+  collection. On Windows the open file could not be removed or renamed. [#21006]
+
+astropy.io.votable
+^^^^^^^^^^^^^^^^^^
+
+- Writing a VOTable as TABLEDATA could write one byte past the end of a memory
+  buffer when a row was exactly 256, 512, 1024, ... bytes long and no earlier
+  row was longer, which could make Python crash later at an unrelated point.
+  This no longer happens. [#20841]
+
+astropy.stats
+^^^^^^^^^^^^^
+
+- Fixed ``sigma_clip`` and ``SigmaClip`` returning a ``Quantity`` without
+  a mask for a ``Quantity`` input with ``masked=True`` when ``cenfunc``
+  and ``stdfunc`` are set to their string options. A masked ``Quantity``
+  is now returned, as for a callable ``cenfunc`` or ``stdfunc``. [#20913]
+
+astropy.utils
+^^^^^^^^^^^^^
+
+- ``np.take_along_axis`` is now explicitly supported for classes based on
+  ``ShapedLikeNDArray``, such as ``Time``, ``SkyCoord``, coordinate frames,
+  and representations. Previously, it only worked because numpy did not
+  convert its input to an array. [#20941]
+
+- Fixed ``Masked`` arrays of strings, bytes or objects raising ``TypeError``
+  when a single item was taken from ``.flat``, either by index or by iterating.
+  Also fixed ``.flat[i]`` on a ``Masked`` object array returning the wrong result
+  when the item is itself an array. [#21053]
+
 Version 8.0.3 (2026-11-17)
 ==========================
 
