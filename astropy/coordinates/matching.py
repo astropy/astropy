@@ -12,6 +12,7 @@ from numpy.typing import NDArray
 from astropy.units import Quantity
 
 from .angles import Angle
+from .baseframe import BaseCoordinateFrame
 from .representation import UnitSphericalRepresentation
 from .sky_coordinate import SkyCoord
 
@@ -20,6 +21,7 @@ __all__ = [
     "CoordinateSearchResult",
     "match_coordinates_3d",
     "match_coordinates_sky",
+    "nearest_neighbor_sky",
     "search_around_3d",
     "search_around_sky",
 ]
@@ -221,8 +223,10 @@ class CoordinateSearchResult(NamedTuple):
 
     See Also
     --------
+    astropy.coordinates.nearest_neighbor_sky
     astropy.coordinates.search_around_3d
     astropy.coordinates.search_around_sky
+    SkyCoord.nearest_neighbor_sky
     SkyCoord.search_around_3d
     SkyCoord.search_around_sky
     """
@@ -490,3 +494,102 @@ def _get_cartesian_kdtree(coord, attrname_or_kdt="kdtree", forceunit=None):
         coord.cache[attrname_or_kdt] = kdt
 
     return kdt
+
+
+def nearest_neighbor_sky(
+    coords1: BaseCoordinateFrame | SkyCoord,
+    coords2: BaseCoordinateFrame | SkyCoord,
+    nthneighbor_max: int,
+    storekdtree: bool | str = "kdtree_nn",
+) -> CoordinateSearchResult:
+    """
+    Searches for the ``nthneighbor_max`` nearest neighbors in ``coords2`` of each point in ``coords1``.
+    For finding *just* the nearest neighbor see ``match_coordinates_sky``.
+
+    Parameters
+    ----------
+    coords1 : `~astropy.coordinates.BaseCoordinateFrame` or `~astropy.coordinates.SkyCoord`
+        The first set of coordinates, whose neighbors will be found.
+        Must be a one-dimensional coordinate array.
+    coords2 : `~astropy.coordinates.BaseCoordinateFrame` or `~astropy.coordinates.SkyCoord`
+        The second set of coordinates, which will be searched for neighbors.
+        Must be a one-dimensional coordinate array.
+    nthneighbor_max : int
+        The maximum nearest neighbor to be searched.
+        If ``coords1`` and ``coords2`` are the same, each point is its own
+        nearest neighbor, so use ``nthneighbor_max+1``.
+    storekdtree : bool or str, optional
+        If a string, will store the KD-Tree used in the search with the name
+        ``storekdtree`` in ``coords2.cache``. This speeds up subsequent calls
+        to this function. If False, the KD-Trees are not saved.
+
+    Returns
+    -------
+    CoordinateSearchResult
+        A `~typing.NamedTuple` with attributes representing the indices
+        of the elements of found pairs in both source sets and angular
+        and physical separations of the pairs. If either set of sources
+        lack distances, the physical separation is the 3D distance on
+        the unit sphere, rather than a true distance.
+
+    Notes
+    -----
+    This function requires `SciPy <https://www.scipy.org/>`_ to be installed
+    or it will fail.
+
+    In the current implementation, the return values are always sorted in the
+    same order as the ``coords1`` (so ``idx1`` is in ascending order), and then
+    by increasing angular separation.  This is considered an implementation
+    detail, though, so it could change in a future release.
+    """
+    # Following the structure of `search_around_sky`
+    # Difference here is that we query the KD-Tree for `n` neighbors
+    if coords1.ndim != 1 or coords2.ndim != 1:
+        raise ValueError(
+            "nearest_neighbor_sky only supports 1-dimensional coordinate arrays."
+        )
+
+    if not 1 <= nthneighbor_max <= len(coords2):
+        raise ValueError("nthneighbor_max must be between 1 and the length of coords2.")
+
+    # match frames and strip distances so the search is on-sky
+    coords1 = coords1.transform_to(coords2)
+    xyz1 = (
+        coords1.data.represent_as(UnitSphericalRepresentation)
+        .to_cartesian()
+        .xyz.value.T
+    )
+    urepr2 = coords2.data.represent_as(UnitSphericalRepresentation)
+
+    # reuse a stored KD-Tree in the same way as `match_coordinates_sky`
+    tree = _get_cartesian_kdtree(
+        coord=coords2.realize_frame(urepr2),
+        attrname_or_kdt=coords2.cache.get(storekdtree, storekdtree),
+    )
+    if storekdtree:
+        coords2.cache["kdtree" if storekdtree is True else storekdtree] = tree
+
+    dist, idx2 = tree.query(xyz1, k=nthneighbor_max)
+
+    # query gives 1D arrays if k=1, see also `match_coordinates_3d`
+    if nthneighbor_max == 1:
+        dist = dist[:, None]
+        idx2 = idx2[:, None]
+
+    n_points, n_neighbors = idx2.shape
+
+    # `idx1` is just the simple index into coords1
+    # `idx2` is the index from the tree
+    idx1 = np.repeat(np.arange(n_points), repeats=n_neighbors)
+    idx2 = idx2.ravel()
+
+    # Convert cartesian distance to angular separation, the inverse of the
+    # conversion of ``seplimit`` in `search_around_sky`
+    sep = Angle(2 * np.arcsin(dist.ravel() / 2), unit="rad").to("deg")
+    try:
+        dist3d = coords1[idx1].separation_3d(coords2[idx2])
+    except ValueError:
+        # no distances, so use the distance on the unit sphere
+        dist3d = Quantity(dist.ravel())
+
+    return CoordinateSearchResult(idx1, idx2, sep, dist3d)

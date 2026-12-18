@@ -3,7 +3,7 @@ import operator
 import re
 import warnings
 from collections.abc import Callable
-from typing import Union
+from typing import TYPE_CHECKING, Union
 
 import erfa
 import numpy as np
@@ -35,6 +35,9 @@ from .sky_coordinate_parsers import (
     _get_frame_without_data,
     _parse_coordinate_data,
 )
+
+if TYPE_CHECKING:
+    from .matching import CoordinateSearchResult
 
 __all__ = ["SkyCoord", "SkyCoordInfo"]
 
@@ -1398,6 +1401,64 @@ class SkyCoord(MaskableShapedLikeNDArray):
 
         return search_around_3d(
             searcharoundcoords, self, distlimit, storekdtree="_kdtree_3d"
+        )
+
+    def nearest_neighbor_sky(
+        self,
+        searcharoundcoords: Union[BaseCoordinateFrame, "SkyCoord"],
+        nthneighbor_max: int,
+    ) -> "CoordinateSearchResult":
+        """
+        Searches for the ``nthneighbor_max`` nearest neighbors in this object of
+        each point in a supplied set of points.
+        For finding *just* the nearest neighbor see ``match_coordinates_sky``.
+
+        For more on how to use this (and related) functionality, see the
+        examples in :ref:`astropy-coordinates-separations-matching`.
+
+        Parameters
+        ----------
+        searcharoundcoords : `~astropy.coordinates.SkyCoord` or `~astropy.coordinates.BaseCoordinateFrame`
+            The coordinates to search around to try to find neighboring points
+            in this |SkyCoord|. This must be a one-dimensional coordinate array.
+        nthneighbor_max : int
+            The maximum nearest neighbor to be searched.
+            If ``searcharoundcoords`` is this |SkyCoord|, each point is its own
+            nearest neighbor, so use ``nthneighbor_max+1``.
+
+        Returns
+        -------
+        CoordinateSearchResult
+            A `~typing.NamedTuple` with attributes representing the
+            indices of the elements of found pairs in the other set of
+            coordinates and this |SkyCoord| and angular and physical
+            separations of the pairs. If either set of sources lack
+            distances, the physical separation is the 3D distance on the
+            unit sphere, rather than a true distance.
+
+        Notes
+        -----
+        This method requires `SciPy <https://www.scipy.org/>`_ to be
+        installed or it will fail.
+
+        In the current implementation, the return values are always sorted in
+        the same order as the ``searcharoundcoords``, and then by increasing
+        angular separation.  This is considered an implementation detail,
+        though, so it could change in a future release.
+
+        See Also
+        --------
+        astropy.coordinates.nearest_neighbor_sky
+        SkyCoord.match_to_catalog_sky
+        SkyCoord.search_around_sky
+        """
+        from .matching import nearest_neighbor_sky
+
+        return nearest_neighbor_sky(
+            searcharoundcoords,
+            self,
+            nthneighbor_max=nthneighbor_max,
+            storekdtree="_kdtree_nn",
         )
 
     def skyoffset_frame(self, rotation=None):

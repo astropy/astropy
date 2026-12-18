@@ -1,0 +1,1 @@
+Added ``nearest_neighbor_sky`` function and ``SkyCoord.nearest_neighbor_sky`` method to find the nearest on-sky neighbors of each coordinate.
