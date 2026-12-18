@@ -1150,6 +1150,24 @@ def test_directional_offset_by():
     assert 59.9 < sc2.dec.degree < 60.0
 
 
+def test_offset_by_broadcasting():
+    from astropy.coordinates import offset_by
+
+    # Regression test for gh-21079: scalar pole + array of distances
+    lon, lat = offset_by(0 * u.deg, 90 * u.deg, 30 * u.deg, [10, 20] * u.deg)
+    assert lon.shape == (2,)
+    assert lat.shape == (2,)
+    assert allclose(lon.degree, [150, 150])
+    assert allclose(lat.degree, [80, 70])
+
+    # Regression test for gh-21078: array of longitudes + scalar lat/posang/distance
+    lon, lat = offset_by([0, 10] * u.deg, 0 * u.deg, 0 * u.deg, 15 * u.deg)
+    assert lon.shape == (2,)
+    assert lat.shape == (2,)
+    assert allclose(lon.degree, [0, 10])
+    assert allclose(lat.degree, [15, 15])
+
+
 def test_table_to_coord():
     """
     Checks "end-to-end" use of `Table` with `SkyCoord` - the `Quantity`
