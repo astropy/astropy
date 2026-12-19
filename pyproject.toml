@@ -821,12 +821,16 @@ exclude = [  # Don't report on objects that match any of these regex
     # The statistics methods take the same arguments as the numpy functions
     # they wrap, and refer to those for documentation
     '^core\.Distribution\.pdf_(mean|std|var)$',
+    # set_temp_cache and set_temp_config document their parameters in the
+    # class docstring, but take them in the inherited _SetTempPath.__init__,
+    # and the numpydoc pre-commit hook only reads signatures from __init__
+    # defined on the class itself, so it reports them as unknown.
+    '^paths\.set_temp_(cache|config)$',
 ]
 exclude_files = [ # don't process filepaths that match these regex
     '^astropy/.*/setup_package.py',
     '^astropy/.*/tests/.*',
     '^astropy/__init__.py',
-    '^astropy/config/.*',
     '^astropy/conftest.py',
     '^astropy/convolution/.*',
     '^astropy/coordinates/.*',

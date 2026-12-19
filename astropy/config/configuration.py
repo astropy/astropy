@@ -184,7 +184,7 @@ class ConfigNamespace(metaclass=_ConfigNamespaceMeta):
         Parameters
         ----------
         attr : str
-            Configuration item name
+            Configuration item name.
 
         value : object
             The value to set temporarily.
@@ -264,7 +264,7 @@ class ConfigItem:
 
     description : str or None, optional
         A description of this item (will be shown as a comment in the
-        configuration file)
+        configuration file).
 
     cfgtype : str or None, optional
         A type specifier like those used as the *values* of a particular key
@@ -369,7 +369,7 @@ class ConfigItem:
 
         Parameters
         ----------
-        value
+        value : object
             The value this item should be set to.
 
         Raises
@@ -406,9 +406,8 @@ class ConfigItem:
 
         Parameters
         ----------
-        value
+        value : object
             The value to set this item to inside the with block.
-
         """
         initval = self()
         self.set(value)
@@ -425,7 +424,6 @@ class ConfigItem:
         -------
         val : object
             The new value loaded from the configuration file.
-
         """
         self.set(self.defaultvalue)
         baseobj = get_config(self.module, True, rootname=self.rootname)
@@ -477,7 +475,6 @@ class ConfigItem:
         ------
         TypeError
             If the configuration value as stored is not this item's type.
-
         """
 
         def section_name(section):
@@ -539,7 +536,12 @@ class ConfigItem:
         """Validates the provided value based on cfgtype and returns the
         type-cast value.
 
-        throws the underlying configobj exception if it fails
+        Throws the underlying configobj exception if it fails.
+
+        Parameters
+        ----------
+        val : object
+            The value to validate.
         """
         # note that this will normally use the *class* attribute `_validator`,
         # but if some arcane reason is needed for making a special one for an
@@ -556,6 +558,16 @@ def get_config_filename(packageormod=None, rootname=None):
     """
     Get the filename of the config file associated with the given
     package or module.
+
+    Parameters
+    ----------
+    packageormod : str or None, optional
+        The package or module for which to retrieve the configuration
+        filename. If ``None``, the package from which this function is
+        called will be used.
+    rootname : str or None, optional
+        Name of the root configuration directory. See `get_config` for
+        details.
     """
     cfg = get_config(packageormod, rootname=rootname)
     while cfg.parent is not cfg:
@@ -652,6 +664,11 @@ def get_config(
 def _recursive_subclasses(class_):
     """
     Return all subclasses of all subclasses.
+
+    Parameters
+    ----------
+    class_ : type
+        The class whose subclasses are to be returned.
     """
     subclasses = class_.__subclasses__()
     if not subclasses:
@@ -675,7 +692,6 @@ def generate_config(pkgname="astropy", filename=None, verbose=False):
     verbose : bool, optional
         If `True`, do not silence the output or the deprecation warnings
         raised while importing the subpackages. Default is `False`.
-
     """
     if verbose:
         verbosity = nullcontext
@@ -788,6 +804,14 @@ def is_unedited_config_file(content, template_content=None):
     Determines if a config file can be safely replaced because it doesn't
     actually contain any meaningful content, i.e. if it contains only comments
     or is completely empty.
+
+    Parameters
+    ----------
+    content : str
+        The contents of the configuration file to check.
+    template_content : str or None, optional
+        The generated template contents for the configuration file.
+        Currently unused.
     """
     buffer = io.StringIO(content)
     raw_cfg = configobj.ConfigObj(buffer, interpolation=True)
@@ -814,7 +838,6 @@ def create_config_file(pkg, rootname="astropy", overwrite=False):
     -------
     updated : bool
         If the profile was updated, `True`, otherwise `False`.
-
     """
     # local import to prevent using the logger before it is configured
     from astropy.logger import log

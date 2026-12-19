@@ -423,8 +423,8 @@ def temporary_cache_dir_path(
 
     See Also
     --------
-    temporary_config_dir_path: a similar function for configuration directories
-    set_temp_cache: a legacy function with similar goals but a much less predictable behavior
+    temporary_config_dir_path : A similar function for configuration directories.
+    set_temp_cache : A legacy function with similar goals but a much less predictable behavior.
     """
     with _temporary_dir_ctx(
         namespace=namespace,
@@ -492,8 +492,8 @@ def temporary_config_dir_path(
 
     See Also
     --------
-    temporary_cache_dir_path: a similar function for cache directories
-    set_temp_config: a legacy function with similar goals but a much less predictable behavior
+    temporary_cache_dir_path : A similar function for cache directories.
+    set_temp_config : A legacy function with similar goals but a much less predictable behavior.
     """
     with _temporary_dir_ctx(
         namespace=namespace,
@@ -710,7 +710,14 @@ class _SetTempPath:
             _finders.lock.release()
 
     def __call__(self, func: Callable[P, object]) -> Callable[P, None]:
-        """Implements use as a decorator."""
+        """
+        Implements use as a decorator.
+
+        Parameters
+        ----------
+        func : callable
+            The function to decorate.
+        """
 
         @wraps(func)
         def wrapper(*args: P.args, **kwargs: P.kwargs) -> None:
@@ -755,7 +762,7 @@ class set_temp_config(_SetTempPath):
 
     See Also
     --------
-    temporary_config_dir_path: a function with similar goals but a much more predictable behavior
+    temporary_config_dir_path : A function with similar goals but a much more predictable behavior.
     """
 
     _dirtype = _DirType.CONFIG
@@ -840,7 +847,7 @@ class set_temp_cache(_SetTempPath):
 
     See Also
     --------
-    temporary_cache_dir_path: a function with similar goals but a much more predictable behavior
+    temporary_cache_dir_path : A function with similar goals but a much more predictable behavior.
     """
 
     _dirtype = _DirType.CACHE
