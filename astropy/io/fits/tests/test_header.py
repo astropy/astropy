@@ -73,6 +73,21 @@ def test_init_with_ordereddict():
     assert all(h1[val] == list1[i][1] for i, val in enumerate(h1))
 
 
+def _write_comma_exptime(filename):
+    """
+    Write a primary HDU with EXPTIME = 0,5 (comma as decimal separator).
+    A FITS writer running in a de_DE locale might incorrectly write it
+    as such.
+    """
+    hdu = fits.PrimaryHDU()
+    hdu.header["EXPTIME"] = 0.5
+    hdu.writeto(filename)
+    with open(filename, "rb") as f:
+        content = f.read()
+    with open(filename, "wb") as f:
+        f.write(content.replace(b"0.5", b"0,5"))
+
+
 class TestHeaderFunctions(FitsTestCase):
     """Test Header and Card objects."""
 
@@ -394,6 +409,50 @@ class TestHeaderFunctions(FitsTestCase):
                 "/ let's also try the comment       "
             )
         assert "Verification reported errors" in str(w[0].message)
+
+    @pytest.mark.parametrize(
+        "text, value", [("0,5", 0.5), ("-32768,5", -32768.5), ("1,5e+20", 1.5e20)]
+    )
+    def test_comma_decimal_value(self, text, value):
+        """
+        Card.fromstring with a number that has a comma as the decimal
+        separator, as a FITS writer running in a de_DE locale might
+        incorrectly write it, returns the number.
+
+        Regression test for https://github.com/astropy/astropy/issues/3829
+        """
+        c = fits.Card.fromstring(f"BZERO   = {text}")
+        assert c.value == value
+
+    def test_comma_decimal_complex_value_raises(self):
+        """
+        Reading Card.value of a complex value written as (1,5, 2,5) raises
+        VerifyError, since a comma separates the two parts of a complex value.
+        """
+        c = fits.Card.fromstring("KEY     = (1,5, 2,5)")
+        with pytest.raises(VerifyError, match=r"Unparsable card \(KEY\)"):
+            c.value
+
+    def test_comma_decimal_verify(self):
+        """
+        Card.verify("warn") on BZERO written as 0,5 warns that the value is not
+        FITS standard.
+        """
+        c = fits.Card.fromstring("BZERO   =                  0,5")
+        with pytest.warns(fits.verify.VerifyWarning) as w:
+            c.verify("warn")
+        assert "(invalid value string: '0,5')" in str(w[1].message)
+
+    def test_comma_decimal_writeto_silentfix(self):
+        """
+        HDUList.writeto with output_verify="silentfix" on a file whose EXPTIME
+        is written as 0,5 writes it as 0.5.
+        """
+        _write_comma_exptime(self.temp("comma.fits"))
+        with fits.open(self.temp("comma.fits")) as hdul:
+            hdul.writeto(self.temp("fixed.fits"), output_verify="silentfix")
+        with open(self.temp("fixed.fits"), "rb") as f:
+            assert _pad("EXPTIME =                  0.5").encode() in f.read()
 
     def test_undefined_value_using_string_input(self):
         # undefined value using string input
