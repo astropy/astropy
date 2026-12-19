@@ -44,12 +44,13 @@ class LombScargle(BasePeriodogram):
     dy : float, array-like, or `~astropy.units.Quantity`, optional
         Error or sequence of observational errors associated with times t.
     fit_mean : bool, optional
-        If True, include a constant offset as part of the model at each
-        frequency. This can lead to more accurate results, especially in the
-        case of incomplete phase coverage.
+        If True, fit a constant term at each frequency. This can lead to
+        more accurate results, especially in the case of incomplete phase
+        coverage. See :meth:`model_parameters`.
     center_data : bool, optional
         If True, pre-center the data by subtracting the weighted mean
-        of the input data. This is especially important if fit_mean = False.
+        of the input data. This is especially important if ``fit_mean=False``.
+        See :meth:`model_parameters`.
     nterms : int, optional
         Number of terms to use in the Fourier fit.
     normalization : {'standard', 'model', 'log', 'psd'}, optional
@@ -503,13 +504,21 @@ class LombScargle(BasePeriodogram):
     def model_parameters(self, frequency, units=True):
         r"""Compute the best-fit model parameters at the given frequency.
 
-        The model described by these parameters is:
+        With ``fit_mean=True``, the model is:
 
         .. math::
 
-            y(t; f, \vec{\theta}) = \theta_0 + \sum_{n=1}^{\tt nterms} [\theta_{2n-1}\sin(2\pi n f t) + \theta_{2n}\cos(2\pi n f t)]
+            y(t; f, \vec{\theta}) = \mathrm{offset} + \theta_0
+            + \sum_{n=1}^{\tt nterms} [\theta_{2n-1}\sin(2\pi n f t) + \theta_{2n}\cos(2\pi n f t)]
 
         where :math:`\vec{\theta}` is the array of parameters returned by this function.
+
+        The :meth:`offset` is the weighted mean of the input data if
+        ``center_data=True`` and zero otherwise. It is separate from the
+        fitted constant :math:`\theta_0` and is not included in the returned array.
+
+        With ``fit_mean=False``, the fitted constant is omitted and the array
+        starts with the sine and cosine coefficients of the first harmonic.
 
         Parameters
         ----------
