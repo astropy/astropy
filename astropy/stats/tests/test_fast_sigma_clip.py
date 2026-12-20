@@ -5,6 +5,10 @@ Tests for the _sigma_clip_fast C extension in astropy.stats.
 Note: The underlying C implementation assumes input data arrays are sorted.
 """
 
+import os
+import subprocess
+import sys
+import sysconfig
 import warnings
 
 import numpy as np
@@ -117,3 +121,66 @@ def test_asymmetric_sigma(sigma_lower, sigma_upper, check):
         data, mask, False, False, 5, sigma_lower, sigma_upper
     )
     assert check(bound_low_sym, bound_high_sym, bound_low, bound_high)
+
+
+@pytest.mark.skipif(
+    not sysconfig.get_config_var("Py_GIL_DISABLED"),
+    reason="requires free-threaded Python",
+)
+@pytest.mark.skipif(
+    sys.platform == "emscripten", reason="subprocesses not supported on emscripten"
+)
+def test_fast_sigma_clip_import_keeps_gil_disabled():
+    env = {k: v for k, v in os.environ.items() if k != "PYTHON_GIL"}
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-Werror::RuntimeWarning",
+            "-c",
+            "import sys, astropy.stats; assert not sys._is_gil_enabled()",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+
+
+@pytest.fixture
+def fast_sigma_clip_thread_data():
+    data = np.array(
+        [
+            [1.0, 1.5, 2.0, 2.5, 8.0, 100.0],
+            [10.0, 11.0, 12.0, 15.0, 25.0, -50.0],
+        ],
+        dtype=np.float64,
+    )
+    mask = np.array(
+        [
+            [False, False, False, False, False, False],
+            [False, False, True, False, False, False],
+        ],
+        dtype=np.bool_,
+    )
+    modes = ((False, False), (True, False), (False, True), (True, True))
+    expected = {
+        mode: _sigma_clip_fast(data, mask, mode[0], mode[1], 5, 2.0, 2.0)
+        for mode in modes
+    }
+    return data, mask, expected
+
+
+@pytest.mark.force_parallel_threads(8)
+@pytest.mark.iterations(25)
+@pytest.mark.skipif(
+    sys.platform == "emscripten", reason="threads not supported on emscripten"
+)
+def test_fast_sigma_clip_thread_safety(fast_sigma_clip_thread_data):
+    data, mask, expected = fast_sigma_clip_thread_data
+    for (use_median, use_mad_std), (exp_lo, exp_hi) in expected.items():
+        bound_low, bound_high = _sigma_clip_fast(
+            data, mask, use_median, use_mad_std, 5, 2.0, 2.0
+        )
+        np.testing.assert_allclose(bound_low, exp_lo, rtol=1e-12)
+        np.testing.assert_allclose(bound_high, exp_hi, rtol=1e-12)

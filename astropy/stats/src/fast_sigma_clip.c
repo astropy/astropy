@@ -57,6 +57,11 @@ MOD_INIT(_fast_sigma_clip)
     if (m == NULL) {
         goto fail;
     }
+#ifdef Py_GIL_DISABLED
+    if (PyUnstable_Module_SetGIL(m, Py_MOD_GIL_NOT_USED) < 0) {
+        goto fail;
+    }
+#endif
     d = PyModule_GetDict(m); /* borrowed ref. */
     if (d == NULL) {
         goto fail;

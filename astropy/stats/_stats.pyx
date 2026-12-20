@@ -1,4 +1,5 @@
 #cython: language_level=3
+# cython: freethreading_compatible = True
 cimport cython
 cimport numpy as np
 from libc cimport math
