@@ -8,7 +8,7 @@ import numpy as np
 
 # pylint: disable=invalid-name
 import pytest
-from numpy.testing import assert_allclose
+from numpy.testing import assert_allclose, assert_array_equal
 
 from astropy.modeling import custom_model, models
 from astropy.modeling.core import ModelDefinitionError
@@ -101,6 +101,24 @@ compound_models = {
         ),
     ),
 }
+
+
+@pytest.mark.parametrize(
+    ("projection", "second_output_separable"),
+    [
+        (models.Sky2Pix_SansonFlamsteed(), True),
+        (models.Sky2Pix_Parabolic(), True),
+        (models.Sky2Pix_Molleweide(), True),
+        (models.Sky2Pix_HEALPix(), True),
+        (models.Sky2Pix_HammerAitoff(), False),
+        (models.Sky2Pix_BonneEqualArea(theta1=30), False),
+    ],
+)
+def test_projection_separability(projection, second_output_separable):
+    expected = [[True, True], [not second_output_separable, True]]
+    for model in (projection, projection.inverse):
+        assert_array_equal(separability_matrix(model), expected)
+        assert_array_equal(is_separable(model), [False, second_output_separable])
 
 
 def test_coord_matrix():

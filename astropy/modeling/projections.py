@@ -59,6 +59,8 @@ _NOT_SUPPORTED_PROJ_CODES = ["ZPN"]
 
 _PROJ_NAME_CODE_MAP = dict(_PROJ_NAME_CODE)
 
+_SECOND_AXIS_SEPARABLE = ((1, 1), (0, 1))
+
 projcodes = [code for _, code in _PROJ_NAME_CODE]
 
 
@@ -139,10 +141,16 @@ class Projection(Model):
     r0 = 180 * u.deg / np.pi
 
     _separable = False
+    _separability_matrix = None
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._prj = wcs.Prjprm()
+
+    def _calculate_separability_matrix(self):
+        if self._separability_matrix is None:
+            return NotImplemented
+        return np.array(self._separability_matrix)
 
     @property
     @abc.abstractmethod
@@ -927,7 +935,7 @@ class PseudoCylindrical(Projection):
     distortion there.  Consequently, the meridians are curved.
     """
 
-    _separable = True
+    _separability_matrix = _SECOND_AXIS_SEPARABLE
 
 
 class Pix2Sky_SansonFlamsteed(Pix2SkyProjection, PseudoCylindrical):
@@ -1023,6 +1031,8 @@ class Pix2Sky_HammerAitoff(Pix2SkyProjection, PseudoCylindrical):
         \theta &= \sin^{-1}\left(\frac{\pi}{180^\circ}yZ\right)
     """
 
+    _separability_matrix = None
+
 
 class Sky2Pix_HammerAitoff(Sky2PixProjection, PseudoCylindrical):
     r"""
@@ -1039,6 +1049,8 @@ class Sky2Pix_HammerAitoff(Sky2PixProjection, PseudoCylindrical):
     .. math::
         \gamma = \frac{180^\circ}{\pi} \sqrt{\frac{2}{1 + \cos \theta \cos(\phi / 2)}}
     """
+
+    _separability_matrix = None
 
 
 class Conic(Projection):
@@ -1373,8 +1385,6 @@ class Pix2Sky_BonneEqualArea(Pix2SkyProjection, PseudoConic):
         Bonne conformal latitude, in degrees.
     """
 
-    _separable = True
-
     theta1 = _ParameterDS(default=0.0, getter=_to_orig_value, setter=_to_degree)
 
 
@@ -1400,8 +1410,6 @@ class Sky2Pix_BonneEqualArea(Sky2PixProjection, PseudoConic):
     theta1 : float
         Bonne conformal latitude, in degrees.
     """
-
-    _separable = True
 
     theta1 = _ParameterDS(
         default=0.0,
@@ -1512,7 +1520,7 @@ class Pix2Sky_HEALPix(Pix2SkyProjection, HEALPix):
 
     """
 
-    _separable = True
+    _separability_matrix = _SECOND_AXIS_SEPARABLE
 
     H = _ParameterDS(
         default=4.0, description="The number of facets in longitude direction."
@@ -1538,7 +1546,7 @@ class Sky2Pix_HEALPix(Sky2PixProjection, HEALPix):
 
     """
 
-    _separable = True
+    _separability_matrix = _SECOND_AXIS_SEPARABLE
 
     H = _ParameterDS(
         default=4.0, description="The number of facets in longitude direction."
