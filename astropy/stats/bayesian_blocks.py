@@ -177,6 +177,9 @@ class FitnessFunc:
             sigma = np.asarray(sigma, dtype=float)
             if sigma.shape not in [(), (1,), (t.size,)]:
                 raise ValueError("sigma does not match the shape of x")
+            if sigma.size > 1:
+                # Keep each uncertainty with its measurement when sorting by time.
+                sigma = sigma[unq_ind]
 
         return t, x, sigma
 

@@ -56,6 +56,24 @@ def test_measures_fitness_heteroscedastic():
     assert_allclose(bins, [0, 0.45, 0.55, 1])
 
 
+@pytest.mark.parametrize(
+    "sigma, expected",
+    [
+        ([10, 1, 1, 1], [0, 3]),
+        ([1, 1, 10, 1], [0, 1.5, 2.5, 3]),
+        ([1], [0, 1.5, 2.5, 3]),
+    ],
+)
+def test_measures_fitness_unsorted_times(sigma, expected):
+    # The point at t=2 should form its own block only if its error is small.
+    t = [2, 0, 1, 3]
+    x = [10, 0, 0, 0]
+
+    bins = bayesian_blocks(t, x, sigma, fitness="measures")
+
+    assert_allclose(bins, expected)
+
+
 def test_regular_events():
     rng = np.random.default_rng(1234)
     dt = 0.01
