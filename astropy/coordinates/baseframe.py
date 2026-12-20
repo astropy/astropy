@@ -96,7 +96,7 @@ def _get_repr_classes(base, **differentials):
     base : str or `~astropy.coordinates.BaseRepresentation` subclass
         class for the representation of the base coordinates.  If a string,
         it is looked up among the known representation classes.
-    **differentials : dict of str or `~astropy.coordinates.BaseDifferentials`
+    **differentials : dict of str or `~astropy.coordinates.BaseDifferential`
         Keys are like for normal differentials, i.e., 's' for a first
         derivative in time, etc.  If an item is set to `None`, it will be
         guessed from the base class.
@@ -105,7 +105,7 @@ def _get_repr_classes(base, **differentials):
     -------
     repr_classes : dict of subclasses
         The base class is keyed by 'base'; the others by the keys of
-        ``diffferentials``.
+        ``differentials``.
     """
     base = _get_repr_cls(base)
     repr_classes = {"base": base}
