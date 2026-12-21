@@ -21,6 +21,7 @@ from astropy.coordinates.name_resolve import (
     sesame_url,
 )
 from astropy.coordinates.sky_coordinate import SkyCoord
+from astropy.tests.helper import CI, IS_CRON
 from astropy.utils.data import conf, get_cached_urls
 
 _cached_ngc3642 = {}
@@ -149,6 +150,10 @@ def test_names():
     np.testing.assert_almost_equal(icrs.dec.degree, icrs_true.dec.degree, 1)
 
 
+@pytest.mark.skipif(
+    CI and not IS_CRON,
+    reason="Sesame servers are flaky, skip in regular CI",
+)
 @pytest.mark.remote_data
 def test_name_resolve_cache(tmp_path):
     target_name = "castor"
@@ -181,6 +186,10 @@ def test_names_parse():
         sc = get_icrs_coordinates(name, parse=True)
 
 
+@pytest.mark.skipif(
+    CI and not IS_CRON,
+    reason="Sesame servers are flaky, skip in regular CI",
+)
 @pytest.mark.remote_data
 @pytest.mark.parametrize(
     ("name", "db_dict"), [("NGC 3642", _cached_ngc3642), ("castor", _cached_castor)]
