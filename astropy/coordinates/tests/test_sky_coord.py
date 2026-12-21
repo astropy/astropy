@@ -45,6 +45,7 @@ from astropy.coordinates.sky_coordinate import _item_equal
 from astropy.coordinates.tests.helper import skycoord_equal
 from astropy.coordinates.transformations import FunctionTransform
 from astropy.io import fits
+from astropy.tests.helper import CI, IS_CRON
 from astropy.tests.helper import assert_quantity_allclose as assert_allclose
 from astropy.time import Time
 from astropy.units import allclose as quantity_allclose
@@ -1921,6 +1922,10 @@ def test_constellations():
     npt.assert_equal(scs.get_constellation(short_name=True), ["UMa"] * 2)
 
 
+@pytest.mark.skipif(
+    CI and not IS_CRON,
+    reason="Sesame servers are flaky, skip in regular CI",
+)
 @pytest.mark.remote_data
 def test_constellations_with_nameresolve():
     assert SkyCoord.from_name("And I").get_constellation(short_name=True) == "And"
