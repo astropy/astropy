@@ -1039,3 +1039,31 @@ def test_scatter_coord_frame_class():
     fig = Figure()
     ax = fig.add_subplot(projection=CelestialLowLevelWCS({"frame": ICRS}))
     ax.scatter_coord(SkyCoord(1 * u.deg, 2 * u.deg, frame="galactic"))
+
+
+class LowLevelWCSAltAz(BaseLowLevelWCS):
+    # APE 14 WCS with alt-azimuth axes, using the UCD1+ names
+    # pos.az.azi and pos.az.alt.
+
+    pixel_n_dim = world_n_dim = 2
+    world_axis_physical_types = ["pos.az.azi", "pos.az.alt"]
+    world_axis_units = ["deg", "deg"]
+    world_axis_object_components = [
+        ("celestial", 0, "spherical.lon.degree"),
+        ("celestial", 1, "spherical.lat.degree"),
+    ]
+    world_axis_object_classes = {"celestial": (SkyCoord, (), {"frame": "altaz"})}
+
+    def pixel_to_world_values(self, *pixel_arrays):
+        return pixel_arrays
+
+    def world_to_pixel_values(self, *world_arrays):
+        return world_arrays
+
+
+def test_coord_type_altaz():
+    # Regression test for azimuth being treated as a scalar and altitude
+    # as a longitude.
+    _, coord_meta = transform_coord_meta_from_wcs(LowLevelWCSAltAz(), RectangularFrame)
+
+    assert coord_meta["type"] == ["longitude", "latitude"]
