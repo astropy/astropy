@@ -14,6 +14,17 @@ def test_jackknife_resampling():
     assert_equal(answer, jackknife_resampling(data))
 
 
+def test_jackknife_resampling_strided():
+    data = np.arange(6)[::-2]
+    result = jackknife_resampling(data)
+    assert_equal(result, [[3, 1], [5, 1], [5, 3]])
+    assert result.dtype == np.float64
+
+
+def test_jackknife_resampling_single():
+    assert jackknife_resampling(np.array([1.0])).shape == (1, 0)
+
+
 # test jackknife stats, except confidence interval
 @pytest.mark.skipif(not HAS_SCIPY, reason="requires scipy")
 def test_jackknife_stats():

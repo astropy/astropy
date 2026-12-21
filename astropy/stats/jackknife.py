@@ -50,8 +50,13 @@ def jackknife_resampling(
 
     resamples = np.empty([n, n - 1])
 
-    for i in range(n):
-        resamples[i] = np.delete(data, i)
+    if type(data) is np.ndarray and data.ndim == 1 and data.dtype.kind in "biuf":
+        for i, row in enumerate(resamples):
+            row[:i] = data[:i]
+            row[i:] = data[i + 1 :]
+    else:
+        for i in range(n):
+            resamples[i] = np.delete(data, i)
 
     return resamples
 
