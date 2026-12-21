@@ -2,7 +2,12 @@
 import numpy as np
 
 from astropy import units as u
-from astropy.coordinates import BaseCoordinateFrame, UnitSphericalRepresentation
+from astropy.coordinates import (
+    BaseCoordinateFrame,
+    Latitude,
+    Longitude,
+    UnitSphericalRepresentation,
+)
 
 __all__ = [
     "select_step_degree",
@@ -89,7 +94,6 @@ def select_step_scalar(dv):
 
 def get_coord_meta(frame):
     coord_meta = {}
-    coord_meta["type"] = ("longitude", "latitude")
 
     from astropy.coordinates import frame_transform_graph
 
@@ -104,6 +108,19 @@ def get_coord_meta(frame):
 
     names = list(frame.representation_component_names.keys())
     coord_meta["name"] = names[:2]
+
+    # Infer types from the component classes; the first is not always a longitude.
+    attr_classes = frame.get_representation_cls().attr_classes
+    coord_types = []
+    for name in names[:2]:
+        component_class = attr_classes[frame.representation_component_names[name]]
+        if issubclass(component_class, Longitude):
+            coord_types.append("longitude")
+        elif issubclass(component_class, Latitude):
+            coord_types.append("latitude")
+        else:
+            coord_types.append("scalar")
+    coord_meta["type"] = tuple(coord_types)
 
     # Add dummy data to the frame to determine the longitude wrap angle and the units
     frame = frame.realize_frame(UnitSphericalRepresentation(0 * u.deg, 0 * u.deg))

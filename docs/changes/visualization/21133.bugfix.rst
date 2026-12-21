@@ -1,0 +1,4 @@
+Fixed ``WCSAxes`` assigning swapped coordinate types for ``AltAz`` WCS: azimuth
+is now treated as a longitude (with wrapping and angle formatting) and altitude
+as a latitude. Coordinate types are now inferred from the spherical component
+classes of the celestial frame, with the UCD fallback corrected as well.

@@ -6,7 +6,12 @@ from contextlib import contextmanager
 import numpy as np
 
 from astropy import units as u
-from astropy.coordinates import BaseCoordinateFrame, SkyCoord
+from astropy.coordinates import (
+    BaseCoordinateFrame,
+    Latitude,
+    Longitude,
+    SkyCoord,
+)
 from astropy.coordinates.sky_coordinate_parsers import _get_frame_without_data
 from astropy.wcs import WCS
 from astropy.wcs.wcsapi import SlicedLowLevelWCS
@@ -32,8 +37,9 @@ UCD_COORD_META_MAPPING = {
     "lat": {"coord_type": "latitude"},
     "ra": {"coord_type": "longitude"},
     "dec": {"coord_type": "latitude"},
-    "alt": {"coord_type": "longitude"},
-    "az": {"coord_type": "latitude"},
+    "alt": {"coord_type": "latitude"},
+    "az": {"coord_type": "longitude"},
+    "azi": {"coord_type": "longitude"},
     "long": {"coord_type": "longitude"},
 }
 
@@ -133,6 +139,48 @@ def custom_ucd_coord_meta_mapping(mapping, *, overwrite=False):
         CUSTOM_UCD_COORD_META_MAPPING.update(overwritten)
 
 
+def _celestial_coord_types(wcs, celestial_frame):
+    """
+    Map world axis indices to coordinate types using the spherical component
+    classes of the celestial frame, which are more reliable than UCDs.
+    """
+    if celestial_frame is None:
+        return {}
+
+    attr_classes = celestial_frame.get_representation_cls().attr_classes
+    component_names = celestial_frame.representation_component_names
+    object_classes = wcs.world_axis_object_classes
+
+    coord_types = {}
+    for index, (obj_name, obj_component, obj_attr) in enumerate(
+        wcs.world_axis_object_components
+    ):
+        klass = object_classes.get(obj_name, (None,))[0]
+        if not (
+            isinstance(klass, type)
+            and issubclass(klass, (SkyCoord, BaseCoordinateFrame))
+        ):
+            continue
+
+        if isinstance(obj_component, str) and obj_component in component_names:
+            repr_attr = component_names[obj_component]
+        elif isinstance(obj_attr, str) and obj_attr.startswith("spherical."):
+            repr_attr = obj_attr.split(".")[1]
+        elif isinstance(obj_component, int) and obj_component < len(attr_classes):
+            repr_attr = list(attr_classes)[obj_component]
+        else:
+            continue
+
+        component_class = attr_classes.get(repr_attr)
+        if isinstance(component_class, type):
+            if issubclass(component_class, Longitude):
+                coord_types[index] = "longitude"
+            elif issubclass(component_class, Latitude):
+                coord_types[index] = "latitude"
+
+    return coord_types
+
+
 def transform_coord_meta_from_wcs(wcs, frame_class, slices=None):
     if slices is not None:
         slices = tuple(slices)
@@ -160,6 +208,9 @@ def transform_coord_meta_from_wcs(wcs, frame_class, slices=None):
     coord_meta["visible"] = []
     coord_meta["format_unit"] = []
 
+    celestial_frame = wcsapi_to_celestial_frame(wcs)
+    celestial_coord_types = _celestial_coord_types(wcs, celestial_frame)
+
     for idx in range(wcs.world_n_dim):
         axis_type = wcs.world_axis_physical_types[idx]
         axis_unit = u.Unit(wcs.world_axis_units[idx])
@@ -174,6 +225,7 @@ def transform_coord_meta_from_wcs(wcs, frame_class, slices=None):
             "axis_unit": axis_unit,
         }
 
+        custom_coord_type = False
         if axis_type is not None:
             axis_type_split = axis_type.split(".")
             axis_type_split[0] = axis_type_split[0].replace("custom:", "")
@@ -181,6 +233,7 @@ def transform_coord_meta_from_wcs(wcs, frame_class, slices=None):
             for ucd, meta in CUSTOM_UCD_COORD_META_MAPPING.items():
                 if ucd in axis_type:
                     dim_meta.update(meta)
+                    custom_coord_type = "coord_type" in meta
                     break
             else:
                 for ucd, meta in UCD_COORD_META_MAPPING.items():
@@ -192,6 +245,11 @@ def transform_coord_meta_from_wcs(wcs, frame_class, slices=None):
                         if ucd == "ra" and axis_unit == u.deg:
                             dim_meta["format_unit"] = u.hourangle
                         break
+
+        # An explicit custom UCD coord_type wins; otherwise the celestial
+        # frame type overrides the UCD fallback.
+        if idx in celestial_coord_types and not custom_coord_type:
+            dim_meta["coord_type"] = celestial_coord_types[idx]
 
         coord_meta["type"].append(dim_meta["coord_type"])
         coord_meta["wrap"].append(dim_meta["coord_wrap"])

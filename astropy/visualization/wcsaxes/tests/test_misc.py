@@ -15,7 +15,7 @@ from numpy.testing import assert_allclose
 from packaging.version import Version
 
 from astropy import units as u
-from astropy.coordinates import SkyCoord
+from astropy.coordinates import AltAz, SkyCoord
 from astropy.io import fits
 from astropy.table import QTable
 from astropy.utils.data import get_pkg_data_filename
@@ -941,6 +941,19 @@ def test_get_coords_overlay_wcs_honors_coord_meta(ignore_matplotlibrc):
 
     assert overlay[0].coord_type == "scalar"
     assert overlay[1].coord_type == "scalar"
+
+
+def test_get_coords_overlay_altaz_coord_types(ignore_matplotlibrc):
+    # Regression test for https://github.com/astropy/astropy/issues/21133.
+    wcs = WCS(TARGET_HEADER)
+
+    fig = Figure()
+    ax = fig.add_subplot(1, 1, 1, projection=wcs)
+
+    overlay = ax.get_coords_overlay(AltAz())
+
+    assert overlay[0].coord_type == "longitude"
+    assert overlay[1].coord_type == "latitude"
 
 
 def test_get_coords_overlay_elliptical_frame(ignore_matplotlibrc):

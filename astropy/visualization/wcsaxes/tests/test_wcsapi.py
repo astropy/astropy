@@ -11,7 +11,7 @@ from matplotlib.figure import Figure
 from matplotlib.transforms import Affine2D, IdentityTransform
 
 from astropy import units as u
-from astropy.coordinates import FK5, ICRS, SkyCoord
+from astropy.coordinates import FK5, ICRS, AltAz, SkyCoord
 from astropy.io import fits
 from astropy.tests.figures import figure_test
 from astropy.tests.helper import assert_quantity_allclose
@@ -602,6 +602,50 @@ def test_coord_type_ra_non_interned_deg_unit():
 
     assert coord_meta["type"] == ["longitude", "latitude"]
     assert coord_meta["format_unit"] == [u.hourangle, u.Unit("1 deg")]
+
+
+class LowLevelWCSAltAz(BaseLowLevelWCS):
+    # APE 14 AltAz WCS with the standard UCDs; the azimuth UCD ends in 'azi'.
+    pixel_n_dim = 2
+    world_n_dim = 2
+    world_axis_physical_types = ["pos.az.azi", "pos.az.alt"]
+    world_axis_units = ["deg", "deg"]
+    world_axis_object_components = [
+        ("celestial", 0, "spherical.lon.degree"),
+        ("celestial", 1, "spherical.lat.degree"),
+    ]
+
+    def pixel_to_world_values(self, *pixel_arrays):
+        return pixel_arrays
+
+    def world_to_pixel_values(self, *world_arrays):
+        return world_arrays
+
+    @property
+    def world_axis_object_classes(self):
+        return {"celestial": (SkyCoord, (), {"frame": AltAz()})}
+
+
+def test_coord_type_altaz_from_celestial_frame():
+    # Regression test for https://github.com/astropy/astropy/issues/21133.
+    _, coord_meta = transform_coord_meta_from_wcs(LowLevelWCSAltAz(), RectangularFrame)
+
+    assert coord_meta["type"] == ["longitude", "latitude"]
+
+
+class LowLevelWCSAltAzWithoutCelestialObject(LowLevelWCSAltAz):
+    @property
+    def world_axis_object_classes(self):
+        return {}
+
+
+def test_coord_type_altaz_from_ucd():
+    # Without a celestial frame, the UCD fallback must still get the types right.
+    _, coord_meta = transform_coord_meta_from_wcs(
+        LowLevelWCSAltAzWithoutCelestialObject(), RectangularFrame
+    )
+
+    assert coord_meta["type"] == ["longitude", "latitude"]
 
 
 def test_coord_type_1d_1d_wcs():
