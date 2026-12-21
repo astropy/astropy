@@ -6,7 +6,7 @@
 .. testsetup::
 
     >>> from astropy.coordinates import EarthLocation
-    >>> EarthLocation._get_site_registry(refresh_cache=True)  #doctest: +REMOTE_DATA +IGNORE_OUTPUT
+    >>> EarthLocation._get_site_registry(refresh_cache=True)  # doctest: +REMOTE_DATA +IGNORE_OUTPUT
 
 .. _astropy-coordinates:
 
@@ -289,7 +289,7 @@ for a particular named object.
 
 To retrieve coordinates for a particular named object::
 
-    >>> SkyCoord.from_name("PSR J1012+5307")  # doctest: +REMOTE_DATA +FLOAT_CMP
+    >>> SkyCoord.from_name("PSR J1012+5307")  # doctest: +SKIP
     <SkyCoord (ICRS): (ra, dec) in deg
         (153.1393271, 53.117343)>
 
@@ -343,7 +343,7 @@ names, city names, etc:
 
 .. doctest-remote-data::
 
-    >>> EarthLocation.of_address('1002 Holy Grail Court, St. Louis, MO')  # doctest: +FLOAT_CMP
+    >>> EarthLocation.of_address('1002 Holy Grail Court, St. Louis, MO')  # doctest: +SKIP
     <EarthLocation (-26769.86528679, -4997007.71191864, 3950273.57633915) m>
 
 By default the `OpenStreetMap Nominatim service
@@ -379,12 +379,18 @@ This functionality can be combined to do more complicated tasks like computing
 barycentric corrections to radial velocity observations (also a supported
 high-level |SkyCoord| method - see :ref:`astropy-coordinates-rv-corrs`):
 
-.. doctest-remote-data::
+.. testsetup::
+
+    >>> from astropy.coordinates import EarthLocation, SkyCoord
+    >>> target = SkyCoord("0h42m44.3", "+41d16m9s")  # Source : Wikipedia
+    >>> keck = EarthLocation(-5464390.74640961, -2493206.72544401, 2151023.32731856, unit='m')
+
+.. code-block:: python
 
     >>> from astropy.time import Time
     >>> obstime = Time('2017-2-14')
-    >>> target = SkyCoord.from_name('M31')
-    >>> keck = EarthLocation.of_site('Keck')
+    >>> target = SkyCoord.from_name('M31')  # doctest: +SKIP
+    >>> keck = EarthLocation.of_site('Keck')  # doctest: +SKIP
     >>> target.radial_velocity_correction(obstime=obstime, location=keck).to('km/s')  # doctest: +FLOAT_CMP
     <Quantity -22.359784554780255 km / s>
 

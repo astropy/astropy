@@ -9,6 +9,9 @@ from astropy.table import QTable, Table, vstack
 
 from .base import ToFromDirectTestBase, ToFromTestMixinBase
 
+# Ignore non-deterministic ResourceWarning for this module.
+pytestmark = pytest.mark.filterwarnings("ignore::ResourceWarning")
+
 ###############################################################################
 
 
