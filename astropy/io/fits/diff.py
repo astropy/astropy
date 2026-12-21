@@ -252,7 +252,8 @@ class FITSDiff(_BaseDiff):
             differences.  Though the count of differences is the same either
             way, this allows controlling the number of different values that
             are kept in memory or output.  If a negative value is given, then
-            numdiffs is treated as unlimited (default: 10).
+            numdiffs is treated as unlimited (default: 10). Set it to zero to report
+            image statistics without listing individual pixels.
 
         rtol : float, optional
             The relative difference to allow when comparing two float values
@@ -515,7 +516,8 @@ class HDUDiff(_BaseDiff):
             differences.  Though the count of differences is the same either
             way, this allows controlling the number of different values that
             are kept in memory or output.  If a negative value is given, then
-            numdiffs is treated as unlimited (default: 10).
+            numdiffs is treated as unlimited (default: 10). Set it to zero to report
+            image statistics without listing individual pixels.
 
         rtol : float, optional
             The relative difference to allow when comparing two float values
@@ -1010,7 +1012,8 @@ class ImageDataDiff(_BaseDiff):
             differences.  Though the count of differences is the same either
             way, this allows controlling the number of different values that
             are kept in memory or output.  If a negative value is given, then
-            numdiffs is treated as unlimited (default: 10).
+            numdiffs is treated as unlimited (default: 10). Set it to zero to report
+            image statistics without listing individual pixels.
 
         rtol : float, optional
             The relative difference to allow when comparing two float values
@@ -1103,7 +1106,7 @@ class ImageDataDiff(_BaseDiff):
             self._writeln(" No further data comparison performed.")
             return
 
-        if not self.diff_pixels:
+        if not self.diff_total:
             return
 
         for index, values in self.diff_pixels:
@@ -1119,7 +1122,7 @@ class ImageDataDiff(_BaseDiff):
                 atol=self.atol,
             )
 
-        if self.diff_total > self.numdiffs:
+        if 0 < self.numdiffs < self.diff_total:
             self._writeln(" ...")
         self._writeln(
             f" {self.diff_total} different pixels found "

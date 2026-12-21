@@ -415,6 +415,19 @@ class TestDiff(FitsTestCase):
         assert diff.diff_ratio == 0.02
         assert diff.diff_pixels == [((0, 0), (0, 10)), ((5, 5), (55, 20))]
 
+    def test_image_summary_without_pixel_locations(self):
+        a = HDUList([PrimaryHDU(np.array([[1, 2], [3, 4]]))])
+        b = HDUList([PrimaryHDU(np.array([[2, 2], [3, 8]]))])
+
+        diff = FITSDiff(a, b, numdiffs=0)
+        assert not diff.identical
+        report = diff.report()
+        assert "2 different pixels found (50.00% different)." in report
+        assert "Maximum relative difference: 0.5" in report
+        assert "Maximum absolute difference: 4.0" in report
+        assert "Data differs at" not in report
+        assert "..." not in report
+
     def test_identical_tables(self):
         c1 = Column("A", format="L", array=[True, False])
         c2 = Column("B", format="X", array=[[0], [1]])

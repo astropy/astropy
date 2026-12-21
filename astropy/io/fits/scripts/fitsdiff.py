@@ -125,7 +125,8 @@ def handle_options(argv=None):
         metavar="INTEGER",
         help=(
             "Max number of data differences (image pixel or table element) "
-            "to report per extension (default %(default)s)."
+            "to report per extension (default %(default)s). Use 0 for image "
+            "statistics without individual pixel locations."
         ),
     )
 
