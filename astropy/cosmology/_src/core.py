@@ -10,9 +10,18 @@ __all__ = ("Cosmology", "CosmologyError", "FlatCosmologyMixin")
 
 import inspect
 from abc import ABCMeta, abstractmethod
-from dataclasses import KW_ONLY, dataclass, replace
+from dataclasses import KW_ONLY, dataclass, field, replace
 from types import MappingProxyType
-from typing import Any, ClassVar, Literal, TypeVar, Union
+from typing import (
+    Any,
+    ClassVar,
+    Literal,
+    Protocol,
+    TypeVar,
+    Union,
+    cast,
+    dataclass_transform,
+)
 
 import numpy as np
 
@@ -44,7 +53,11 @@ _FlatCosmoT = TypeVar("_FlatCosmoT", bound="FlatCosmologyMixin")
 
 
 # dataclass transformation
-def _with_signature(cls: type["Cosmology"]) -> type["Cosmology"]:
+class _SignatureCache(Protocol):
+    __signature__: ClassVar[inspect.Signature | None]
+
+
+def _with_signature[T](cls: type[T]) -> type[T]:
     """Decorator to precompute the class' signature.
 
     This provides around a 20x speedup for future calls of ``inspect.signature(cls)``.
@@ -66,12 +79,15 @@ def _with_signature(cls: type["Cosmology"]) -> type["Cosmology"]:
     cls : type
         The same class, with the signature precomputed.
     """
-    cls.__signature__ = None  # clear the signature cache
-    cls.__signature__ = inspect.signature(cls)  # add the new signature to the class
+    # The decorator adds the cache even to classes without a declared signature.
+    cache = cast(type[_SignatureCache], cls)
+    cache.__signature__ = None  # ignore any inherited signature
+    cache.__signature__ = inspect.signature(cls)
     return cls
 
 
-def dataclass_decorator(cls: type["Cosmology"], /) -> type["Cosmology"]:
+@dataclass_transform(frozen_default=True, eq_default=False, field_specifiers=(field,))
+def dataclass_decorator[T](cls: type[T], /) -> type[T]:
     """Decorator for the dataclass transform.
 
     Parameters
