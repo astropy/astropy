@@ -1039,3 +1039,11 @@ def test_scatter_coord_frame_class():
     fig = Figure()
     ax = fig.add_subplot(projection=CelestialLowLevelWCS({"frame": ICRS}))
     ax.scatter_coord(SkyCoord(1 * u.deg, 2 * u.deg, frame="galactic"))
+
+
+def test_altaz_ucd_coord_types():
+    from astropy.visualization.wcsaxes.wcsapi import UCD_COORD_META_MAPPING
+
+    assert UCD_COORD_META_MAPPING["az"]["coord_type"] == "longitude"
+    assert UCD_COORD_META_MAPPING["azi"]["coord_type"] == "longitude"
+    assert UCD_COORD_META_MAPPING["alt"]["coord_type"] == "latitude"
