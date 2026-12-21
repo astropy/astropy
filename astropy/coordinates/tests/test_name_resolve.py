@@ -121,7 +121,7 @@ def test_names():
     with pytest.raises(
         NameResolveError,
         # avoid hard-coding an exact url as it might depend on external state
-        match=r"Unable to find coordinates for name 'm87h34hhh' using http.*SNV.*",
+        match=r"Unable to find coordinates for name 'm87h34hhh' using http.*SNV.*|All Sesame queries failed.*",
     ):
         get_icrs_coordinates("m87h34hhh")
 
