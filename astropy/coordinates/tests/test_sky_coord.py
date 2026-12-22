@@ -1149,6 +1149,21 @@ def test_directional_offset_by():
     assert 11.9 < sc2.ra.degree < 12.0
     assert 59.9 < sc2.dec.degree < 60.0
 
+    # Offsets from poles with sin(separation) < 0 (e.g. 270 deg, -90 deg, 630 deg)
+    # should reach the same point as 90 deg in the opposite direction.
+    for pole_dec in (90 * u.deg, -90 * u.deg):
+        pole = SkyCoord(37 * u.deg, pole_dec)
+        expected = pole.directional_offset_by(225 * u.deg, 90 * u.deg)
+        for sep in (270 * u.deg, -90 * u.deg, 630 * u.deg):
+            actual = pole.directional_offset_by(45 * u.deg, sep)
+            assert allclose([actual.ra.degree, actual.dec.degree], [expected.ra.degree, expected.dec.degree])
+
+        # Array separation with scalar pole and scalar position angle
+        arr_actual = pole.directional_offset_by(45 * u.deg, [90, 270] * u.deg)
+        arr_expected = pole.directional_offset_by([45, 225] * u.deg, 90 * u.deg)
+        assert allclose(arr_actual.ra.degree, arr_expected.ra.degree)
+        assert allclose(arr_actual.dec.degree, arr_expected.dec.degree)
+
 
 def test_table_to_coord():
     """

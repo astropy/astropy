@@ -142,12 +142,18 @@ def offset_by(lon, lat, posang, distance):
     # Treat the poles as if they are infinitesimally far from pole but at given lon
     small_sin_c = sin_c < 1e-12
     if small_sin_c.any():
-        # For south pole (cos_c = -1), A = posang; for North pole, A=180 deg - posang
-        A_pole = (90 * u.deg + cos_c * (90 * u.deg - Angle(posang, u.radian))).to(u.rad)
+        # For south pole (cos_c = -1), A = posang; for North pole, A = 180 deg - posang.
+        # Flip by 180 deg when sin(distance) < 0 (e.g. 180 < distance < 360 deg).
+        A_pole = (
+            90 * u.deg
+            + cos_c * (90 * u.deg - Angle(posang, u.radian))
+            + (sin_a < 0) * 180 * u.deg
+        ).to(u.rad)
         if A.shape:
             # broadcast to ensure the shape is like that of A, which is also
             # affected by the (possible) shapes of lat, posang, and distance.
             small_sin_c = np.broadcast_to(small_sin_c, A.shape)
+            A_pole = np.broadcast_to(A_pole, A.shape, subok=True)
             A[small_sin_c] = A_pole[small_sin_c]
         else:
             A = A_pole
