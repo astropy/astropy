@@ -1,4 +1,23 @@
                    Log of Changes Made to CFITSIO
+
+Version 4.8.0 - Dec 2026
+
+  - This release includes patches to security vulnerabilities.  We 
+    strongly encourage this upgrade, particularly for those running 
+    CFITSIO in web accessible applications. Among these patches are
+    fixes for CVE-2026-111124, CVE-2026-111125, and CVE-2026-115504.
+    
+  - Function signature changes for fits_hdecompress and 
+    fits_hdecompress64.  These functions are not documented as part
+    of the public interface in the manual, but they are included in
+    fitsio.h.
+    
+  - CMakeLists.txt now runs unit tests on native Windows platforms.
+    
+    Our thanks to Rohan Hinton, TristanInSec, Juntheworld, Oswin Haward,
+    Musa Gul, Riyan Dhiman, D Angel, Deus Rex, Babayaga, TamaneKanna,
+    and Cruzzil_Code for their help with these.
+    
                    
 Version 4.7.0 - Aug 2026
 
