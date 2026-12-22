@@ -1347,3 +1347,9 @@ def test_parsing_as(format_):
 @pytest.mark.parametrize("alias", ["degC", "Celsius"])
 def test_celsius_aliases(alias):
     assert u.Unit(alias) is u.deg_C
+
+
+def test_imperial_gallon_exact():
+    # Regression test for gh-20948
+    assert_allclose(u.imperial.gallon.to(u.liter), 3.785411784, rtol=1e-15, atol=0)
+    assert_allclose(u.imperial.gallon.to(u.imperial.inch**3), 231.0, rtol=1e-15, atol=0)

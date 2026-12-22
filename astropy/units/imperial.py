@@ -48,7 +48,7 @@ def_unit(["ac", "acre"], 43560 * ft**2, namespace=_ns, doc="International acre")
 ###########################################################################
 # VOLUMES
 
-def_unit(["gallon"], si.liter / 0.264172052, namespace=_ns, doc="U.S. liquid gallon")
+def_unit(["gallon"], 231 * inch**3, namespace=_ns, doc="U.S. liquid gallon")
 def_unit(["quart"], gallon / 4, namespace=_ns, doc="U.S. liquid quart")
 def_unit(["pint"], quart / 2, namespace=_ns, doc="U.S. liquid pint")
 def_unit(["cup"], pint / 2, namespace=_ns, doc="U.S. customary cup")
