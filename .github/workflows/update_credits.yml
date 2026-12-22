@@ -60,7 +60,7 @@ jobs:
           echo "pr-needed=false" >> "$GITHUB_OUTPUT"
         fi
     - name: Create Pull Request
-      if: ${{ steps.commit.outputs.pr-needed && github.event_name != 'pull_request' }}
+      if: ${{ steps.commit.outputs.pr-needed == 'true' && github.event_name != 'pull_request' }}
       run: |
         git push --set-upstream origin "$BRANCH_NAME"
         gh pr create \
