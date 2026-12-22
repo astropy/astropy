@@ -149,11 +149,12 @@ class VOUnit(Base, _GenericParserMixin):
                 return cls._custom_units[name]
 
             if name.startswith("'"):
-                return def_unit(
+                custom = def_unit(
                     [name[1:-1], name],
                     format={"vounit": name},
-                    namespace=cls._custom_units,
                 )
+                cls._custom_units[name] = custom
+                return custom
             else:
                 return def_unit(name, namespace=cls._custom_units)
 

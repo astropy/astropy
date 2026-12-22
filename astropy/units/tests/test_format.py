@@ -1235,3 +1235,15 @@ def test_Fits_name_deprecation():
 @pytest.mark.parametrize("format_spec", ["generic", "unicode"])
 def test_liter(format_spec):
     assert format(u.liter, format_spec) == "l"
+
+
+def test_vounit_quoted_and_unquoted_unknown_units_coexist():
+    # Regression test for gh-21072
+    u.Unit("electron.s-1", format="vounit", parse_strict="silent")
+    quoted = u.Unit("'electron'.s**-1", format="vounit")
+    assert quoted.to_string("vounit") == "'electron'.s**-1"
+
+    u.Unit("furlong", format="vounit", parse_strict="silent")
+    quoted_furlong = u.Unit("'furlong'", format="vounit")
+    assert quoted_furlong.to_string("vounit") == "'furlong'"
+    assert not isinstance(quoted_furlong, u.PrefixUnit)
