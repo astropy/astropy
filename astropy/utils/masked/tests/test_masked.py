@@ -152,6 +152,34 @@ def test_masked_ndarray_init():
     assert_array_equal(ma.mask, np.zeros(3, bool))
 
 
+@pytest.mark.parametrize("masked_array", [Masked, np.ma.MaskedArray])
+@pytest.mark.parametrize("set_after_init", [False, True])
+def test_nested_mask(masked_array, set_after_init):
+    mask = masked_array(
+        [False, False, True, True],
+        mask=[False, True, False, True],
+    )
+
+    if set_after_init:
+        ma = Masked([0, 1, 2, 3])
+        ma.mask = mask
+    else:
+        ma = Masked([0, 1, 2, 3], mask=mask)
+
+    assert type(ma.mask) is np.ndarray
+    assert ma.mask.dtype == np.dtype(bool)
+    assert_array_equal(ma.mask, [False, False, True, True])
+
+
+@pytest.mark.parametrize("masked_array", [Masked, np.ma.MaskedArray])
+@pytest.mark.parametrize("copy", [False, True])
+def test_nested_mask_copy(masked_array, copy):
+    mask = masked_array([False, True], mask=[True, False])
+    ma = Masked(np.arange(2), mask=mask, copy=copy)
+
+    assert np.shares_memory(ma.mask, np.asarray(mask)) == (not copy)
+
+
 def test_cannot_initialize_with_masked():
     with pytest.raises(ValueError, match="cannot handle np.ma.masked"):
         Masked(np.ma.masked)

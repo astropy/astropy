@@ -291,15 +291,18 @@ class Masked(NDArrayShapeMethods):
             if self_dtype and self_dtype.names
             else np.dtype("?")
         )
-        ma = np.asanyarray(mask, dtype=mask_dtype)
+        ma = np.asarray(mask, dtype=mask_dtype)
         if ma.shape != self.shape:
             # This will fail (correctly) if not broadcastable.
             self._mask = np.empty(self.shape, dtype=mask_dtype)
             self._mask[...] = ma
+        elif copy and (ma is mask or not ma.flags.owndata):
+            # Conversion can return a view that still shares the input's data.
+            self._mask = ma.copy()
         elif ma is mask:
             # Even if not copying use a view so that shape setting
             # does not propagate.
-            self._mask = mask.copy() if copy else mask.view()
+            self._mask = ma.view()
         else:
             self._mask = ma
 
