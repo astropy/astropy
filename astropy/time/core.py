@@ -1208,12 +1208,16 @@ class TimeBase(MaskableShapedLikeNDArray):
         # when nan was used internally to indicate a value was masked.
         # So this is just for backwards compatibility; we do not want to extend it.
         if value is np.ma.masked or value is np.nan:  # noqa: PLW0177, RUF100
+            # Set both masks: jd1 and jd2 normally share one, but not after
+            # the instance has been copied or unpickled.
             self._time._ensure_masked()
+            self._time.jd1.mask[item] = True
             self._time.jd2.mask[item] = True
             return
 
         elif value is np.ma.nomask:
             if isinstance(self._time.jd2, Masked):
+                self._time.jd1.mask[item] = False
                 self._time.jd2.mask[item] = False
             return
 
@@ -1447,7 +1451,13 @@ class TimeBase(MaskableShapedLikeNDArray):
 
         # Finally, if we do not own our data, we link caches, so that
         # those can be cleared as needed if any instance is written to.
-        if not (tm._time.jd1.base if tm.masked else tm._time.jd1).flags["OWNDATA"]:
+        # A masked jd1 is normally a view of the ndarray holding the data, but
+        # after unpickling it holds the data itself, or is a view of the pickle
+        # bytes, so only follow a base that is an array.
+        jd1 = tm._time.jd1
+        if tm.masked and isinstance(jd1.base, np.ndarray):
+            jd1 = jd1.base
+        if not jd1.flags["OWNDATA"]:
             tm._id_cache = self._id_cache
 
         return tm
