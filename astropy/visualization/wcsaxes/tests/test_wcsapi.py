@@ -1039,3 +1039,22 @@ def test_scatter_coord_frame_class():
     fig = Figure()
     ax = fig.add_subplot(projection=CelestialLowLevelWCS({"frame": ICRS}))
     ax.scatter_coord(SkyCoord(1 * u.deg, 2 * u.deg, frame="galactic"))
+
+
+@pytest.mark.parametrize('ucd_az', ['custom:pos.az.az', 'custom:pos.az.azi'])
+def test_coord_type_altaz(ucd_az):
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ['AZEL-TAN', 'ELAZ-TAN']
+    wcs.wcs.crpix = [256.0] * 2
+    wcs.wcs.cdelt = [-0.05] * 2
+    wcs.wcs.crval = [50.0] * 2
+    wcs.wcs.set()
+
+    custom_mapping = {
+        'AZEL': ucd_az,
+        'ELAZ': 'custom:pos.az.alt',
+    }
+    with custom_ctype_to_ucd_mapping(custom_mapping):
+        _, coord_meta = transform_coord_meta_from_wcs(wcs, RectangularFrame)
+
+    assert coord_meta['type'] == ['longitude', 'latitude']
