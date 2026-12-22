@@ -36,6 +36,7 @@ from .parameters import InputParameterError, Parameter, _tofloat, param_repr_one
 from .utils import (
     _combine_equivalency_dict,
     _ConstraintsDict,
+    _get_array_namespace,
     _SpecialOperatorsDict,
     combine_labels,
     get_inputs_and_params,
@@ -932,6 +933,19 @@ class Model(metaclass=_ModelMeta):
             else:
                 super().__setattr__(attr, value)
 
+    def _array_api_params(self):
+        """Return scalar parameter values as Python floats for Array API evaluation."""
+        params = []
+        for name in self.param_names:
+            param = getattr(self, name)
+            value = param._internal_value if param._setter else param.value
+            if np.ndim(value) != 0 and np.size(value) != 1:
+                raise TypeError(
+                    f"Non-scalar parameter {name!r} is not supported with Array API inputs."
+                )
+            params.append(float(np.asarray(value).item()))
+        return params
+
     def _pre_evaluate(self, *args, **kwargs):
         """
         Model specific input setup that needs to occur prior to model evaluation.
@@ -940,7 +954,10 @@ class Model(metaclass=_ModelMeta):
         inputs, broadcasted_shapes = self.prepare_inputs(*args, **kwargs)
 
         # Setup actual model evaluation method
-        parameters = self._param_sets(raw=True, units=self._has_units)
+        if _get_array_namespace(*inputs) is not None:
+            parameters = self._array_api_params()
+        else:
+            parameters = self._param_sets(raw=True, units=self._has_units)
 
         def evaluate(_inputs):
             return self.evaluate(*_inputs, *parameters)
@@ -988,7 +1005,7 @@ class Model(metaclass=_ModelMeta):
 
         Returns the shape of the input if validation succeeds.
         """
-        input_shape = np.shape(_input)
+        input_shape = _input.shape if hasattr(_input, "shape") else np.shape(_input)
         # Ensure that the input's model_set_axis matches the model's
         # n_models
         if input_shape and check_model_set_axis:
@@ -1960,7 +1977,11 @@ class Model(metaclass=_ModelMeta):
             # sake of consistency with how parameters work.  They will be cast back
             # to scalars at the end
             if not input_shape:
-                inputs[idx] = _input.reshape((1,))
+                xp = _get_array_namespace(_input)
+                if xp is not None:
+                    inputs[idx] = xp.reshape(_input, (1,))
+                else:
+                    inputs[idx] = _input.reshape((1,))
 
             if not params:
                 max_broadcast = input_shape
@@ -2109,7 +2130,32 @@ class Model(metaclass=_ModelMeta):
             model_set_axis = self.model_set_axis
 
         params = [getattr(self, name) for name in self.param_names]
-        inputs = [np.asanyarray(_input, dtype=float) for _input in inputs]
+        xp = _get_array_namespace(*inputs)
+        if xp is not None:
+            if self._has_units:
+                raise TypeError(
+                    "Array API inputs are not supported for models with units."
+                )
+            if self._n_models > 1:
+                raise TypeError(
+                    "Array API inputs are not supported for model sets (n_models > 1)."
+                )
+            ref = next(x for x in inputs if not isinstance(x, (int, float, complex)))
+            default_float = None
+            prepared = []
+            for _input in inputs:
+                if isinstance(_input, (int, float, complex)):
+                    _input = xp.asarray(_input, dtype=ref.dtype, device=ref.device)
+                if xp.isdtype(_input.dtype, ("bool", "integral")):
+                    if default_float is None:
+                        default_float = xp.__array_namespace_info__().default_dtypes()[
+                            "real floating"
+                        ]
+                    _input = xp.astype(_input, default_float)
+                prepared.append(_input)
+            inputs = prepared
+        else:
+            inputs = [np.asanyarray(_input, dtype=float) for _input in inputs]
 
         self._validate_input_shapes(inputs, self.inputs, model_set_axis)
 
@@ -2210,7 +2256,13 @@ class Model(metaclass=_ModelMeta):
                         and input_unit is not dimensionless_unscaled
                         and input_unit is not None
                     ):
-                        if np.any(inputs[i] != 0):
+                        xp = _get_array_namespace(inputs[i])
+                        has_nonzero = (
+                            xp.any(inputs[i] != 0)
+                            if xp is not None
+                            else np.any(inputs[i] != 0)
+                        )
+                        if has_nonzero:
                             raise UnitsError(
                                 f"{name}: Units of input '{self.inputs[i]}',"
                                 " (dimensionless), could not be converted to required "
@@ -2237,6 +2289,15 @@ class Model(metaclass=_ModelMeta):
     @staticmethod
     def _prepare_output_single_model(output, broadcast_shape):
         if broadcast_shape is not None:
+            xp = _get_array_namespace(output)
+            if xp is not None:
+                if not broadcast_shape:
+                    return xp.reshape(output, ())
+                try:
+                    return xp.reshape(output, broadcast_shape)
+                except (ValueError, RuntimeError):
+                    return output
+
             if not broadcast_shape:
                 return output.item()
             else:
