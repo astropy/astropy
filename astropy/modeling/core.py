@@ -58,6 +58,37 @@ __all__ = [
 ]
 
 
+def _get_array_api_namespace(array):
+    """Return the Array API namespace module for a non-NumPy array input.
+
+    Returns ``None`` for NumPy arrays and scalars, Python scalars, and
+    `Quantity`, which all keep the legacy NumPy evaluation path.
+    """
+    if isinstance(array, (np.ndarray, np.generic, int, float, complex)):
+        return None
+    namespace = getattr(array, "__array_namespace__", None)
+    if namespace is None:
+        return None
+    return namespace() if callable(namespace) else namespace
+
+
+def _array_api_input_namespace(inputs):
+    """Return the single shared Array API namespace of *inputs*, if any."""
+    namespace = None
+    for _input in inputs:
+        input_namespace = _get_array_api_namespace(_input)
+        if input_namespace is None:
+            continue
+        if namespace is None:
+            namespace = input_namespace
+        elif input_namespace is not namespace:
+            raise TypeError(
+                "Array API inputs must all use the same array namespace, "
+                f"but got both {namespace.__name__!r} and {input_namespace.__name__!r}."
+            )
+    return namespace
+
+
 def _model_oper(oper, **kwargs):
     """
     Returns a function that evaluates a given Python arithmetic operator
@@ -940,7 +971,20 @@ class Model(metaclass=_ModelMeta):
         inputs, broadcasted_shapes = self.prepare_inputs(*args, **kwargs)
 
         # Setup actual model evaluation method
-        parameters = self._param_sets(raw=True, units=self._has_units)
+        if _array_api_input_namespace(args) is not None:
+            # Pass scalar parameters as Python floats so that Array API
+            # inputs keep their dtype and device without interference from
+            # left-hand NumPy arrays.
+            parameters = []
+            for value in self._param_sets(raw=True, units=False):
+                if np.size(value) != 1:
+                    raise TypeError(
+                        "Array API inputs are not supported for non-scalar parameters yet."
+                    )
+                parameters.append(float(np.asanyarray(value).flat[0]))
+            parameters = tuple(parameters)
+        else:
+            parameters = self._param_sets(raw=True, units=self._has_units)
 
         def evaluate(_inputs):
             return self.evaluate(*_inputs, *parameters)
@@ -1960,7 +2004,11 @@ class Model(metaclass=_ModelMeta):
             # sake of consistency with how parameters work.  They will be cast back
             # to scalars at the end
             if not input_shape:
-                inputs[idx] = _input.reshape((1,))
+                array_api_namespace = _get_array_api_namespace(_input)
+                if array_api_namespace is not None:
+                    inputs[idx] = array_api_namespace.reshape(_input, (1,))
+                else:
+                    inputs[idx] = _input.reshape((1,))
 
             if not params:
                 max_broadcast = input_shape
@@ -2109,7 +2157,22 @@ class Model(metaclass=_ModelMeta):
             model_set_axis = self.model_set_axis
 
         params = [getattr(self, name) for name in self.param_names]
-        inputs = [np.asanyarray(_input, dtype=float) for _input in inputs]
+        array_api_namespace = _array_api_input_namespace(inputs)
+        if array_api_namespace is not None:
+            if self._has_units or self.input_units is not None:
+                raise TypeError(
+                    "Array API inputs are not supported for models with units yet."
+                )
+            if self._n_models > 1:
+                raise TypeError(
+                    "Array API inputs are not supported for model sets yet."
+                )
+            inputs = [
+                self._prepare_array_api_input(_input, array_api_namespace)
+                for _input in inputs
+            ]
+        else:
+            inputs = [np.asanyarray(_input, dtype=float) for _input in inputs]
 
         self._validate_input_shapes(inputs, self.inputs, model_set_axis)
 
@@ -2126,6 +2189,21 @@ class Model(metaclass=_ModelMeta):
             return self._prepare_inputs_model_set(
                 params, inputs, model_set_axis, **kwargs
             )
+
+    @staticmethod
+    def _prepare_array_api_input(_input, xp):
+        if _get_array_api_namespace(_input) is None:
+            return np.asanyarray(_input, dtype=float)
+        dtype = getattr(_input, "dtype", None)
+        if dtype is not None:
+            info = xp.__array_namespace_info__()
+            if (
+                dtype == getattr(xp, "bool", None)
+                or dtype in info.dtypes(kind="integral").values()
+            ):
+                real_dtype = info.default_dtypes()["real floating"]
+                return xp.asarray(_input, dtype=real_dtype)
+        return _input
 
     def _validate_input_units(self, inputs, equivalencies=None, inputs_map=None):
         inputs = list(inputs)
@@ -2236,6 +2314,16 @@ class Model(metaclass=_ModelMeta):
 
     @staticmethod
     def _prepare_output_single_model(output, broadcast_shape):
+        xp = _get_array_api_namespace(output)
+        if xp is not None:
+            if broadcast_shape is None:
+                return output
+            if not broadcast_shape:
+                return xp.reshape(output, ())
+            try:
+                return xp.reshape(output, broadcast_shape)
+            except Exception:
+                return output
         if broadcast_shape is not None:
             if not broadcast_shape:
                 return output.item()

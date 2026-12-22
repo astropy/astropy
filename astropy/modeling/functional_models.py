@@ -13,7 +13,7 @@ from astropy.utils.compat import NUMPY_LT_2_5
 from astropy.utils.compat.optional_deps import HAS_SCIPY
 from astropy.utils.exceptions import AstropyDeprecationWarning
 
-from .core import Fittable1DModel, Fittable2DModel
+from .core import Fittable1DModel, Fittable2DModel, _get_array_api_namespace
 from .parameters import InputParameterError, Parameter
 from .utils import ellipse_extent
 
@@ -217,6 +217,9 @@ class Gaussian1D(Fittable1DModel):
         """
         Gaussian1D model function.
         """
+        xp = _get_array_api_namespace(x)
+        if xp is not None:
+            return amplitude * xp.exp(-0.5 * (x - mean) ** 2 / stddev**2)
         return amplitude * np.exp(-0.5 * (x - mean) ** 2 / stddev**2)
 
     @staticmethod
