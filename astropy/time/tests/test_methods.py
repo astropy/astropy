@@ -480,6 +480,44 @@ class TestShapeFunctions(ShapeSetup):
         assert t2_tal.location.shape == t2_tal.shape
         assert np.all(t2_tal.location == self.t2.location[:, [4, 0, 2]])
 
+    def test_repeat(self, use_mask):
+        self.create_data(use_mask)
+
+        # Array of repeats, as in the reported case.
+        t = self.t0[0, :3]
+        t_repeat = np.repeat(t, [3, 2, 3])
+        assert isinstance(t_repeat, Time)
+        assert t_repeat.shape == (8,)
+        assert_time_all_equal(t_repeat, t[[0, 0, 0, 1, 1, 2, 2, 2]])
+
+        # Scalar repeat count.
+        assert_time_all_equal(np.repeat(t, 2), t[[0, 0, 1, 1, 2, 2]])
+
+        # TimeDelta keeps its type as well.
+        td = t - t[0]
+        td_repeat = np.repeat(td, [3, 2, 3])
+        assert type(td_repeat) is type(td)
+        assert_time_all_equal(td_repeat, td[[0, 0, 0, 1, 1, 2, 2, 2]])
+
+        # Explicit axis.
+        t0_repeat = np.repeat(self.t0, 2, axis=1)
+        assert t0_repeat.shape == (self.t0.shape[0], 2 * self.t0.shape[1])
+        assert_time_all_equal(
+            t0_repeat, self.t0[:, np.repeat(np.arange(self.t0.shape[1]), 2)]
+        )
+        assert t0_repeat.location is None
+
+        # A scalar location is left alone, an array location is repeated.
+        t1_repeat = np.repeat(self.t1, [2] + [1] * (self.t1.shape[0] - 1), axis=0)
+        assert t1_repeat.location is self.t1.location
+        t2_repeat = np.repeat(self.t2, [2] + [1] * (self.t2.shape[0] - 1), axis=0)
+        assert t2_repeat.shape == (self.t2.shape[0] + 1, self.t2.shape[1])
+        assert t2_repeat.location.shape == t2_repeat.shape
+        assert np.all(
+            t2_repeat.location
+            == self.t2.location[[0, 0] + list(range(1, self.t2.shape[0]))]
+        )
+
 
 @pytest.mark.parametrize("use_mask", ("masked", "not_masked"))
 class TestConcatenateFunctions(ShapeSetup):

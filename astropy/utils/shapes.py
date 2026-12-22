@@ -320,6 +320,7 @@ class ShapedLikeNDArray(NDArrayShapeMethods, metaclass=abc.ABCMeta):
         np.roll,
         np.delete,
         np.take_along_axis,
+        np.repeat,
     }
     # TODO: use astropy.units.quantity_helpers.function_helpers.FunctionAssigner?
     # Maybe better after moving that to astropy.utils, since Masked uses it too.
@@ -348,7 +349,7 @@ class ShapedLikeNDArray(NDArrayShapeMethods, metaclass=abc.ABCMeta):
     # Could be made to work with a bit of effort:
     # np.where, np.compress, np.extract,
     # np.diag_indices_from, np.triu_indices_from, np.tril_indices_from
-    # np.tile, np.repeat (need .repeat method)
+    # np.tile (need .tile method)
     # TODO: create a proper implementation.
     # Furthermore, some arithmetic functions such as np.mean, np.median,
     # could work for Time, and many more for TimeDelta, so those should

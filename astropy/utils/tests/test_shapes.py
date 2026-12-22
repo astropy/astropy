@@ -60,6 +60,22 @@ def test_unbroadcast():
     assert z.shape == (3, 5)
 
 
+def test_repeat():
+    shaped = _ShapedDummy([1, 2, 3])
+    repeated = np.repeat(shaped, [3, 2, 3])
+    assert isinstance(repeated, _ShapedDummy)
+    assert_equal(repeated._values, [1, 1, 1, 2, 2, 3, 3, 3])
+    assert_equal(np.repeat(shaped, 2)._values, [1, 1, 2, 2, 3, 3])
+
+    shaped_2d = _ShapedDummy([[1, 2], [3, 4]])
+    assert_equal(
+        np.repeat(shaped_2d, 2, axis=0)._values, [[1, 2], [1, 2], [3, 4], [3, 4]]
+    )
+    assert_equal(
+        np.repeat(shaped_2d, [1, 3], axis=1)._values, [[1, 2, 2, 2], [3, 4, 4, 4]]
+    )
+
+
 def test_take_out_raises():
     shaped = _ShapedDummy([1, 2, 3, 4])
     with pytest.raises(NotImplementedError, match="cannot pass 'out' argument"):
