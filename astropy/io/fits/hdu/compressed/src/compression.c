@@ -502,6 +502,7 @@ static PyObject *decompress_hcompress_1_c(PyObject *self, PyObject *args)
 {
 
     const unsigned char *str;
+    long insize;
     char *dbytes;
     Py_ssize_t count;
     PyObject *result;
@@ -569,17 +570,34 @@ static PyObject *decompress_hcompress_1_c(PyObject *self, PyObject *args)
     Py_BEGIN_ALLOW_THREADS
 
         compressed_values = (unsigned char *)str;
+    insize = sizeof(compressed_values);
 
     if (bytepix == 4) {
         decompressed_values_int = (int *)dbytes;
         fits_hdecompress(
-            compressed_values, smooth, decompressed_values_int, na, &ny, &nx, &scale, &status
+            compressed_values,
+            insize,
+            smooth,
+            decompressed_values_int,
+            na,
+            &ny,
+            &nx,
+            &scale,
+            &status
         );
     }
     else {
         decompressed_values_longlong = (long long *)dbytes;
         fits_hdecompress64(
-            compressed_values, smooth, decompressed_values_longlong, na, &ny, &nx, &scale, &status
+            compressed_values,
+            insize,
+            smooth,
+            decompressed_values_longlong,
+            na,
+            &ny,
+            &nx,
+            &scale,
+            &status
         );
     }
 
