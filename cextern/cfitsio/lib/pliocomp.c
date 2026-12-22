@@ -199,6 +199,9 @@ int pl_l2pi (short *ll_src, size_t srclen, int xs, int *px_dst, int npix)
     --px_dst;
     --ll_src;
 
+    if (srclen < 3)
+       return -1;
+       
     /* Function Body */
     if (! (ll_src[3] > 0)) {
         goto L110;
@@ -207,6 +210,8 @@ int pl_l2pi (short *ll_src, size_t srclen, int xs, int *px_dst, int npix)
     llfirt = 4;
     goto L111;
 L110:
+    if (srclen < 5)
+       return -1;
     lllen = (ll_src[5] << 15) + ll_src[4];
     llfirt = ll_src[2] + 1;
 L111:
