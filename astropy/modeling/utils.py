@@ -338,3 +338,50 @@ def quantity_asanyarray[DT: np.generic](
         # skip over some dtype deprecation.
         dtype = np.float64 if dtype is np.inexact else dtype
         return np.asanyarray(a, dtype=dtype)
+
+
+_NUMPY_OR_SCALAR = (np.ndarray, np.generic, int, float, complex)
+
+
+def _get_array_namespace(*arrays):
+    """
+    Return the Array API namespace if inputs contain a non-NumPy Array API array.
+
+    Returns ``None`` for NumPy arrays, NumPy scalars, ``Quantity``, ``Masked``,
+    and standard Python scalars/sequences so they remain on the NumPy fast path.
+    Raises ``TypeError`` if incompatible array namespaces are mixed.
+    """
+    if len(arrays) == 1:
+        x = arrays[0]
+        if isinstance(x, _NUMPY_OR_SCALAR):
+            return None
+        ns_fn = getattr(x, "__array_namespace__", None)
+        return None if ns_fn is None else ns_fn()
+
+    xp = None
+    has_numpy = False
+    for x in arrays:
+        if isinstance(x, (np.ndarray, np.generic)):
+            has_numpy = True
+        elif isinstance(x, (int, float, complex)):
+            continue
+        else:
+            ns_fn = getattr(x, "__array_namespace__", None)
+            if ns_fn is not None:
+                ns = ns_fn()
+                if xp is None:
+                    xp = ns
+                elif ns is not xp:
+                    raise TypeError(
+                        "Mixed array namespaces are not supported: "
+                        f"{xp.__name__} and {ns.__name__}."
+                    )
+            else:
+                has_numpy = True
+
+    if xp is not None and has_numpy:
+        raise TypeError(
+            f"Mixed array namespaces are not supported: {xp.__name__} and numpy."
+        )
+
+    return xp
