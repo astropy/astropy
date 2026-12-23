@@ -465,6 +465,12 @@ OUT_OF_BOUNDS_YAML = [
         "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [2, 2, 2], "
         "strides: [4611687117939015680, 4611686018427387904, 9223370937343148032]}"
     ),
+    # A stride of 0 is in bounds, but describes more data than the buffer holds.
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [10], strides: [0]}",
+    (
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: float64, shape: [1000000000], "
+        "strides: [0]}"
+    ),
     "!numpy.void {buffer: QUJDREVGR0hJ, dtype: uint8, offset: -3}",
     "!numpy.void {buffer: QUJDREVGR0hJ, dtype: uint8, offset: 9}",
     "!numpy.void {buffer: QUJDREVGR0hJ, dtype: 'S2', offset: 8}",
@@ -520,6 +526,13 @@ def test_yaml_load_refuses_unknown_keys(text):
         (
             "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [0], offset: 9}",
             b"",
+        ),
+        (
+            (
+                "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [9], "
+                "strides: [0], offset: 2}"
+            ),
+            b"CCCCCCCCC",
         ),
         ("!numpy.void {buffer: QUJDREVGR0hJ, dtype: 'S2', offset: 7}", b"HI"),
     ],

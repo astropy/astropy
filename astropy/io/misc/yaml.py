@@ -170,7 +170,7 @@ def _check_buffer_extent(
     strides: Iterable[SupportsIndex] | None = None,
     order: str | None = None,
 ) -> None:
-    """Check that the array described by these ``np.ndarray`` arguments lies in ``buffer``.
+    """Check that the array described by these ``np.ndarray`` arguments fits in ``buffer``.
 
     The buffer, offset and strides of a numpy array in YAML come from the file, so they
     are validated here rather than left to numpy, whose checks are incomplete. numpy does
@@ -178,6 +178,10 @@ def _check_buffer_extent(
     arithmetic in C integers that wrap around, so a huge ``offset`` or a set of huge
     ``strides`` whose extent sums to a multiple of 2**64 passes its check. Here all
     arithmetic is on Python integers, so huge values cannot overflow.
+
+    The array also may not hold more data than the buffer, so that a stride of 0 cannot
+    make a few bytes of YAML describe an arbitrarily large array. The arrays that astropy
+    writes are contiguous, so they always pass.
 
     The parameters mirror those of ``np.ndarray``, so that the keyword arguments for
     it can be passed in unchanged.
@@ -207,8 +211,8 @@ def _check_buffer_extent(
         If ``shape``, ``offset`` or ``strides`` contain a value that is not an integer.
     ValueError
         If ``shape`` has a negative dimension, ``offset`` is negative, ``strides``
-        has a different length from ``shape``, or any element of the array would lie
-        outside ``buffer``.
+        has a different length from ``shape``, the array holds more bytes than
+        ``buffer``, or any element of the array would lie outside ``buffer``.
     """
     # Ensure offset is really an integer and turn it into a Python int
     offset = operator.index(offset)
@@ -227,10 +231,17 @@ def _check_buffer_extent(
             )
         return
 
+    size_bytes = math.prod(shape) * dtype.itemsize
+    if size_bytes > nbytes:
+        raise ValueError(
+            f"numpy array with shape {shape} and dtype {dtype} holds {size_bytes} "
+            f"bytes, more than its buffer of {nbytes} bytes"
+        )
+
     if strides is None:
         # Contiguous in C or Fortran order: either way it spans size * itemsize bytes.
         low = offset
-        high = offset + math.prod(shape) * dtype.itemsize
+        high = offset + size_bytes
     else:
         strides = tuple(map(operator.index, strides))
         if len(strides) != len(shape):
