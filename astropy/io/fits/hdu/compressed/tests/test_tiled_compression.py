@@ -411,7 +411,7 @@ def test_invalid_tile(tmp_path):
         # Access the data to make sure we decompress it
         with pytest.raises(
             CfitsioException,
-            match="decompression error: hit end of compressed byte stream",
+            match="decompression error: buffer overrun",
         ):
             hdulist[1].data.sum()
 
