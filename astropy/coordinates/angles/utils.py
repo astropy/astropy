@@ -154,6 +154,9 @@ def offset_by(lon, lat, posang, distance):
 
     outlon = (Angle(lon, u.radian) + A).wrap_at(360.0 * u.deg).to(u.deg)
     outlat = Angle(np.arcsin(cos_b), u.radian).to(u.deg)
+    # The latitude calculation is independent of lon, which may add dimensions.
+    if outlat.shape != outlon.shape:
+        outlat = np.broadcast_to(outlat, outlon.shape, subok=True).copy()
 
     return outlon, outlat
 

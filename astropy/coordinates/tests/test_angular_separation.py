@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from astropy import units as u
-from astropy.coordinates import Angle
+from astropy.coordinates import Angle, offset_by
 from astropy.coordinates.builtin_frames import ICRS
 
 # lon1, lat1, lon2, lat2 in degrees
@@ -57,3 +57,29 @@ def test_proj_separations():
         c1 + c2
     with pytest.raises(TypeError):
         c1 - c2
+
+
+@pytest.mark.parametrize(
+    "lon, lat, posang, distance, expected_lat",
+    [
+        (10, 0, 0, 15, 15),
+        ([0, 10], 0, 0, 15, [15, 15]),
+        ([[0], [10]], [5, 10, 20], 0, 15, [[20, 25, 35]] * 2),
+        ([0, 10], 5, 0, [[10], [20]], [[15, 15], [25, 25]]),
+        ([[10], [20]], 5, [0, 180], 15, [[20, -10]] * 2),
+    ],
+)
+def test_offset_by_broadcasting(lon, lat, posang, distance, expected_lat):
+    outlon, outlat = offset_by(
+        lon * u.deg, lat * u.deg, posang * u.deg, distance * u.deg
+    )
+
+    for angle in (outlon, outlat):
+        assert isinstance(angle, Angle)
+        assert angle.unit == u.deg
+        assert angle.shape == np.shape(expected_lat)
+        assert angle.flags.writeable
+
+    # Offsets due north or south along a meridian leave longitude unchanged.
+    np.testing.assert_allclose(outlon.value, np.broadcast_to(lon, outlon.shape))
+    np.testing.assert_allclose(outlat.value, expected_lat)
