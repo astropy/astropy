@@ -2550,7 +2550,10 @@ class Time(TimeBase):
         # Sec. 4.3.1: the arg DUT is the quantity delta_UT1 = UT1 - UTC in
         # seconds. It is obtained from tables published by the IERS.
         if not hasattr(self, "_delta_ut1_utc"):
-            from astropy.utils.iers import earth_orientation_table
+            from astropy.utils.iers import (
+                TIME_BEFORE_IERS_RANGE,
+                earth_orientation_table,
+            )
 
             iers_table = earth_orientation_table.get()
             # jd1, jd2 are normally set (see above), except if delta_ut1_utc
@@ -2571,6 +2574,21 @@ class Time(TimeBase):
                 jd1_utc, jd2_utc = erfa.ut1utc(jd1, jd2, delta.to_value(u.s))
                 # calculate a better estimate using the nearly correct UTC
                 delta = iers_table.ut1_utc(jd1_utc, jd2_utc)
+            # Check separately whether any time is before the IERS table, so
+            # the range checks done by ut1_utc above still run as before.
+            if scale == "ut1":
+                check_jd1, check_jd2 = jd1_utc, jd2_utc
+            else:
+                check_jd1, check_jd2 = jd1, jd2
+            _, status = iers_table.ut1_utc(check_jd1, check_jd2, return_status=True)
+            if np.any(status == TIME_BEFORE_IERS_RANGE):
+                warn(
+                    "Tried to get UT1-UTC for times before IERS data is valid. "
+                    "Using the earliest available value instead, which can be "
+                    "wrong by minutes for historical dates. To avoid this, set "
+                    "Time.delta_ut1_utc yourself (e.g., from a Delta T model).",
+                    AstropyWarning,
+                )
 
             self._set_delta_ut1_utc(delta)
 
