@@ -570,7 +570,7 @@ static PyObject *decompress_hcompress_1_c(PyObject *self, PyObject *args)
     Py_BEGIN_ALLOW_THREADS
 
         compressed_values = (unsigned char *)str;
-    insize = sizeof(compressed_values);
+    insize = (long)count;
 
     if (bytepix == 4) {
         decompressed_values_int = (int *)dbytes;
