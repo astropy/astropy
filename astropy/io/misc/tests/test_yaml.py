@@ -484,6 +484,33 @@ def test_yaml_load_refuses_out_of_bounds_array(text):
         load(text)
 
 
+@pytest.mark.parametrize("dtype", ["S0", "U0", "V0"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "!numpy.ndarray {{buffer: QUJDREVGR0hJ, dtype: {}, shape: [1]}}",
+        "!numpy.ndarray {{buffer: QUJDREVGR0hJ, dtype: {}, shape: [1000000000]}}",
+        "!numpy.ndarray {{buffer: QUJDREVGR0hJ, dtype: {}, shape: [4], strides: [0]}}",
+        "!numpy.ndarray {{buffer: '', dtype: {}, shape: [2, 3]}}",
+        "!numpy.void {{buffer: QUJDREVGR0hJ, dtype: {}}}",
+    ],
+)
+def test_yaml_load_refuses_zero_itemsize_array(text, dtype):
+    """The buffer cannot limit the size of an array whose items take no space."""
+    with pytest.raises(ValueError, match="numpy array .* item size of zero"):
+        load(text.format(dtype))
+
+
+@pytest.mark.parametrize("dtype", ["S0", "U0", "V0"])
+@pytest.mark.parametrize("shape", ["[0]", "[3, 0]"])
+def test_yaml_load_empty_zero_itemsize_array(dtype, shape):
+    """An empty array with a zero item size is still accepted."""
+    text = f"!numpy.ndarray {{buffer: '', dtype: {dtype}, shape: {shape}}}"
+    result = load(text)
+    assert result.dtype == np.dtype(dtype)
+    assert result.size == 0
+
+
 @pytest.mark.parametrize(
     "text",
     [

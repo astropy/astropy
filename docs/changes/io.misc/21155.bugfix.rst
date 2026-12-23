@@ -1,4 +1,6 @@
 Loading a numpy array or void scalar from YAML, for example in the metadata of an
 ECSV file, now checks that its ``shape``, ``offset`` and ``strides`` describe an
-array that fits within its data buffer, and raises a ``ValueError`` if not. Keys
-that are not ``np.ndarray`` arguments now raise a ``TypeError``.
+array that fits within its data buffer, and raises a ``ValueError`` if not. A
+dtype with an item size of zero, such as ``S0`` or ``V0``, is now accepted only
+for an empty array. Keys that are not ``np.ndarray`` arguments now raise a
+``TypeError``.

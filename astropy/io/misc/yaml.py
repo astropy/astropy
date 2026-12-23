@@ -180,8 +180,10 @@ def _check_buffer_extent(
     arithmetic is on Python integers, so huge values cannot overflow.
 
     The array also may not hold more data than the buffer, so that a stride of 0 cannot
-    make a few bytes of YAML describe an arbitrarily large array. The arrays that astropy
-    writes are contiguous, so they always pass.
+    make a few bytes of YAML describe an arbitrarily large array. For the same reason a
+    dtype with an item size of zero is refused unless the array is empty. The arrays
+    that astropy writes are contiguous, so they always pass, with the one exception of
+    a non-empty array of dtype ``V0``.
 
     The parameters mirror those of ``np.ndarray``, so that the keyword arguments for
     it can be passed in unchanged.
@@ -211,8 +213,9 @@ def _check_buffer_extent(
         If ``shape``, ``offset`` or ``strides`` contain a value that is not an integer.
     ValueError
         If ``shape`` has a negative dimension, ``offset`` is negative, ``strides``
-        has a different length from ``shape``, the array holds more bytes than
-        ``buffer``, or any element of the array would lie outside ``buffer``.
+        has a different length from ``shape``, ``dtype`` has an item size of zero
+        and the array is not empty, the array holds more bytes than ``buffer``, or
+        any element of the array would lie outside ``buffer``.
     """
     # Ensure offset is really an integer and turn it into a Python int
     offset = operator.index(offset)
@@ -230,6 +233,14 @@ def _check_buffer_extent(
                 f"numpy array offset {offset} is beyond the buffer of {nbytes} bytes"
             )
         return
+
+    if dtype.itemsize == 0:
+        # The elements of such an array (e.g. dtype ``S0`` or ``V0``) take no space, so
+        # no buffer size could limit how many of them the shape describes.
+        raise ValueError(
+            f"numpy array with shape {shape} has dtype {dtype!r} with an item size "
+            "of zero, which is only allowed for an empty array"
+        )
 
     size_bytes = math.prod(shape) * dtype.itemsize
     if size_bytes > nbytes:
