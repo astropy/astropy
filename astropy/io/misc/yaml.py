@@ -56,6 +56,11 @@ Examples
 
 import base64
 import itertools
+import math
+import operator
+from collections.abc import Iterable
+from collections.abc import Set as AbstractSet
+from typing import Any, SupportsIndex
 
 import numpy as np
 import yaml
@@ -147,15 +152,160 @@ def _ndarray_representer(dumper, obj):
     return dumper.represent_mapping("!numpy.ndarray", out)
 
 
+# Keywords of ``np.ndarray`` that a ``!numpy.ndarray`` or ``!numpy.void`` YAML node may
+# supply. The representers write only ``buffer``, ``dtype``, ``shape`` and ``order``;
+# ``offset`` and ``strides`` are accepted for hand-written YAML but are bounds-checked.
+_NDARRAY_YAML_KEYS = frozenset(
+    {"buffer", "dtype", "shape", "order", "offset", "strides"}
+)
+_VOID_YAML_KEYS = frozenset({"buffer", "dtype", "offset"})
+
+
+def _check_buffer_extent(
+    buffer: bytes,
+    dtype: np.dtype,
+    shape: SupportsIndex | Iterable[SupportsIndex],
+    *,
+    offset: SupportsIndex = 0,
+    strides: Iterable[SupportsIndex] | None = None,
+    order: str | None = None,
+) -> None:
+    """Check that the array described by these ``np.ndarray`` arguments lies in ``buffer``.
+
+    The buffer, offset and strides of a numpy array in YAML come from the file, so they
+    are validated here rather than left to numpy, whose checks are incomplete. numpy does
+    not refuse a negative ``offset`` when no ``strides`` are given, and it does its bounds
+    arithmetic in C integers that wrap around, so a huge ``offset`` or a set of huge
+    ``strides`` whose extent sums to a multiple of 2**64 passes its check. Here all
+    arithmetic is on Python integers, so huge values cannot overflow.
+
+    The parameters mirror those of ``np.ndarray``, so that the keyword arguments for
+    it can be passed in unchanged.
+
+    Parameters
+    ----------
+    buffer : bytes
+        Decoded data buffer the array is a view of.
+    dtype : numpy.dtype
+        Data type of the array. Only its ``itemsize`` is used.
+    shape : int or iterable of int
+        Shape of the array. Any object accepted by `operator.index` counts as an
+        integer, so a float or a string is refused.
+    offset : int, optional
+        Offset in bytes of the first element from the start of ``buffer``.
+    strides : iterable of int or None, optional
+        Strides in bytes, one per dimension of ``shape``. If `None`, the array is
+        contiguous.
+    order : str or None, optional
+        Memory layout, ``'C'`` or ``'F'``. Accepted so that all ``np.ndarray``
+        keyword arguments can be passed, but not used: a contiguous array spans
+        the same bytes in either order.
+
+    Raises
+    ------
+    TypeError
+        If ``shape``, ``offset`` or ``strides`` contain a value that is not an integer.
+    ValueError
+        If ``shape`` has a negative dimension, ``offset`` is negative, ``strides``
+        has a different length from ``shape``, or any element of the array would lie
+        outside ``buffer``.
+    """
+    # Ensure offset is really an integer and turn it into a Python int
+    offset = operator.index(offset)
+    shape = tuple(map(operator.index, shape if np.iterable(shape) else (shape,)))
+    if any(n < 0 for n in shape):
+        raise ValueError(f"negative dimensions in numpy array shape {shape}")
+    if offset < 0:
+        raise ValueError(f"numpy array offset {offset} must not be negative")
+
+    nbytes = len(buffer)
+    if 0 in shape:
+        # An empty array touches no memory, but the offset should still be sane.
+        if offset > nbytes:
+            raise ValueError(
+                f"numpy array offset {offset} is beyond the buffer of {nbytes} bytes"
+            )
+        return
+
+    if strides is None:
+        # Contiguous in C or Fortran order: either way it spans size * itemsize bytes.
+        low = offset
+        high = offset + math.prod(shape) * dtype.itemsize
+    else:
+        strides = tuple(map(operator.index, strides))
+        if len(strides) != len(shape):
+            raise ValueError(
+                f"numpy array strides {strides} do not match its shape {shape}"
+            )
+        # Same calculation numpy does in C (get_array_memory_extents).
+        spans = [(n - 1) * stride for n, stride in zip(shape, strides)]
+        low = offset + sum(span for span in spans if span < 0)
+        high = offset + sum(span for span in spans if span > 0) + dtype.itemsize
+
+    if low < 0 or high > nbytes:
+        raise ValueError(
+            f"numpy array with shape {shape}, offset {offset} and strides {strides} "
+            f"does not fit in its buffer of {nbytes} bytes"
+        )
+
+
+def _ndarray_kwargs_from_yaml(
+    loader: yaml.SafeLoader,
+    node: yaml.MappingNode,
+    allowed_keys: AbstractSet[str],
+    **fixed: Any,
+) -> dict[str, Any]:
+    """Return validated ``np.ndarray`` keyword arguments from a YAML mapping node.
+
+    This is shared by the ``!numpy.ndarray`` and ``!numpy.void`` constructors. The
+    buffer is decoded from base64, the dtype is built by `_dtype_from_yaml` (which
+    refuses object dtypes), and the extent of the array is checked against the buffer
+    by `_check_buffer_extent`.
+
+    Parameters
+    ----------
+    loader : yaml.SafeLoader
+        Loader that is constructing the document, normally an `AstropyLoader`.
+    node : yaml.MappingNode
+        Mapping node of the ``!numpy.ndarray`` or ``!numpy.void`` tag.
+    allowed_keys : set of str
+        Keys the node may contain. They must all be ``np.ndarray`` arguments.
+    **fixed : Any
+        ``np.ndarray`` arguments set by the constructor rather than the YAML, such as
+        ``shape=()`` for a void. They override any value in the node.
+
+    Returns
+    -------
+    dict
+        Keyword arguments for ``np.ndarray``, with ``buffer`` as bytes and ``dtype``
+        as a `numpy.dtype`.
+
+    Raises
+    ------
+    TypeError
+        If the node has a key not in ``allowed_keys``, its dtype is an object dtype,
+        or a shape, offset or stride is not an integer.
+    ValueError
+        If the array would not lie entirely within the buffer.
+    """
+    # Need deep=True since for structured dtype, the contents include lists and
+    # tuples, which need recursion via construct_sequence.
+    kwargs = loader.construct_mapping(node, deep=True)
+    if unknown := kwargs.keys() - allowed_keys:
+        raise TypeError(
+            f"unexpected key(s) {sorted(map(str, unknown))} for {node.tag} in YAML; "
+            f"allowed keys are {sorted(allowed_keys)}"
+        )
+    kwargs.update(fixed)
+    kwargs["buffer"] = base64.b64decode(kwargs["buffer"])
+    kwargs["dtype"] = _dtype_from_yaml(kwargs["dtype"])
+    _check_buffer_extent(**kwargs)
+    return kwargs
+
+
 def _ndarray_constructor(loader, node):
-    # Convert mapping to a dict useful for initializing ndarray.
-    # Need deep=True since for structured dtype, the contents
-    # include lists and tuples, which need recursion via
-    # construct_sequence.
-    map = loader.construct_mapping(node, deep=True)
-    map["buffer"] = base64.b64decode(map["buffer"])
-    map["dtype"] = _dtype_from_yaml(map["dtype"])
-    return np.ndarray(**map)
+    kwargs = _ndarray_kwargs_from_yaml(loader, node, _NDARRAY_YAML_KEYS)
+    return np.ndarray(**kwargs)
 
 
 def _void_representer(dumper, obj):
@@ -172,10 +322,8 @@ def _void_representer(dumper, obj):
 
 def _void_constructor(loader, node):
     # Interpret as node as an array scalar and then index to change to void.
-    map = loader.construct_mapping(node, deep=True)
-    map["buffer"] = base64.b64decode(map["buffer"])
-    map["dtype"] = _dtype_from_yaml(map["dtype"])
-    return np.ndarray(shape=(), **map)[()]
+    kwargs = _ndarray_kwargs_from_yaml(loader, node, _VOID_YAML_KEYS, shape=())
+    return np.ndarray(**kwargs)[()]
 
 
 def _quantity_representer(tag):
