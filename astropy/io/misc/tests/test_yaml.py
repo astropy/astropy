@@ -438,3 +438,157 @@ def test_yaml_round_trip_without_objects(obj):
     assert result.dtype == obj.dtype
     assert result.shape == obj.shape
     assert result.tobytes() == obj.tobytes()
+
+
+# "ABCDEFGHI" is a 9-byte buffer. Each of these describes an array that does not fit
+# in it.
+OUT_OF_BOUNDS_YAML = [
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], offset: -4}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], offset: -100000000}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], offset: 2}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [0], offset: 10}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [4], strides: [3]}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [4], strides: [-1]}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [4], strides: [1], offset: -2}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [4], strides: [0], offset: -2}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [2], strides: [-100], offset: 8}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [2], strides: [1, 1]}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [-1]}",
+    # numpy itself accepts these two: its C arithmetic wraps around. An offset of
+    # 2**63 - 8 with 8 bytes of data makes offset + nbytes reach 2**63 and wrap, and
+    # three strides of about 2**62 that sum to 2**64 make the stride extent wrap to 0.
+    (
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], "
+        "offset: 9223372036854775800}"
+    ),
+    (
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [2, 2, 2], "
+        "strides: [4611687117939015680, 4611686018427387904, 9223370937343148032]}"
+    ),
+    # A stride of 0 is in bounds, but describes more data than the buffer holds.
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [10], strides: [0]}",
+    (
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: float64, shape: [1000000000], "
+        "strides: [0]}"
+    ),
+    "!numpy.void {buffer: QUJDREVGR0hJ, dtype: uint8, offset: -3}",
+    "!numpy.void {buffer: QUJDREVGR0hJ, dtype: uint8, offset: 9}",
+    "!numpy.void {buffer: QUJDREVGR0hJ, dtype: 'S2', offset: 8}",
+]
+
+
+@pytest.mark.parametrize("text", OUT_OF_BOUNDS_YAML)
+def test_yaml_load_refuses_out_of_bounds_array(text):
+    """An offset or strides from the YAML must describe an array inside the buffer."""
+    with pytest.raises(ValueError, match="numpy array"):
+        load(text)
+
+
+@pytest.mark.parametrize("dtype", ["S0", "U0", "V0"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "!numpy.ndarray {{buffer: QUJDREVGR0hJ, dtype: {}, shape: [1]}}",
+        "!numpy.ndarray {{buffer: QUJDREVGR0hJ, dtype: {}, shape: [1000000000]}}",
+        "!numpy.ndarray {{buffer: QUJDREVGR0hJ, dtype: {}, shape: [4], strides: [0]}}",
+        "!numpy.ndarray {{buffer: '', dtype: {}, shape: [2, 3]}}",
+        "!numpy.void {{buffer: QUJDREVGR0hJ, dtype: {}}}",
+    ],
+)
+def test_yaml_load_refuses_zero_itemsize_array(text, dtype):
+    """The buffer cannot limit the size of an array whose items take no space."""
+    with pytest.raises(ValueError, match="numpy array .* item size of zero"):
+        load(text.format(dtype))
+
+
+@pytest.mark.parametrize("dtype", ["S0", "U0", "V0"])
+@pytest.mark.parametrize("shape", ["[0]", "[3, 0]"])
+def test_yaml_load_empty_zero_itemsize_array(dtype, shape):
+    """An empty array with a zero item size is still accepted."""
+    text = f"!numpy.ndarray {{buffer: '', dtype: {dtype}, shape: {shape}}}"
+    result = load(text)
+    assert result.dtype == np.dtype(dtype)
+    assert result.size == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], bogus: 1}",
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], 1: 2}",
+        "!numpy.void {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [2]}",
+        "!numpy.void {buffer: QUJDREVGR0hJ, dtype: uint8, strides: []}",
+    ],
+)
+def test_yaml_load_refuses_unknown_keys(text):
+    with pytest.raises(TypeError, match="unexpected key"):
+        load(text)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        (
+            "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], offset: 1}",
+            b"BCDEFGHI",
+        ),
+        (
+            "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [4], strides: [2]}",
+            b"ACEG",
+        ),
+        (
+            (
+                "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [4], "
+                "strides: [-1], offset: 3}"
+            ),
+            b"DCBA",
+        ),
+        (
+            (
+                "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [2, 2], "
+                "strides: [1, 4], order: C}"
+            ),
+            b"AEBF",
+        ),
+        (
+            "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [0], offset: 9}",
+            b"",
+        ),
+        (
+            (
+                "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [9], "
+                "strides: [0], offset: 2}"
+            ),
+            b"CCCCCCCCC",
+        ),
+        ("!numpy.void {buffer: QUJDREVGR0hJ, dtype: 'S2', offset: 7}", b"HI"),
+    ],
+)
+def test_yaml_load_in_bounds_offset_and_strides(text, expected):
+    """Offsets and strides that stay inside the buffer are still accepted."""
+    assert load(text).tobytes() == expected
+
+
+@pytest.mark.parametrize("offset", [-4, -100000000])
+def test_ecsv_read_refuses_negative_offset_in_meta(offset):
+    """A bad offset in the ECSV metadata is refused when the table is read."""
+    ecsv = f"""\
+# %ECSV 1.0
+# ---
+# datatype:
+# - {{name: x, datatype: int64}}
+# meta: !!omap
+# - bad: !numpy.ndarray
+#     buffer: QUJDREVGR0hJ
+#     dtype: uint8
+#     order: C
+#     shape: [8]
+#     offset: {offset}
+# schema: astropy-2.0
+x
+1
+2
+"""
+    with pytest.raises(InconsistentTableError, match="unable to parse yaml") as exc:
+        Table.read(ecsv, format="ascii.ecsv")
+    assert isinstance(exc.value.__cause__.__cause__, ValueError)
