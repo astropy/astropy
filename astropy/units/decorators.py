@@ -1,6 +1,6 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 
-__all__ = ["quantity_input"]
+__all__ = ["quantity_input", "validate_arg_value"]
 
 import contextlib
 import inspect
@@ -39,12 +39,36 @@ def _get_allowed_units(targets):
     return allowed_units
 
 
-def _validate_arg_value(  # ruff: ignore[PLR0917]
+def validate_arg_value(  # ruff: ignore[PLR0917]
     param_name, func_name, arg, targets, equivalencies, strict_dimensionless=False
 ):
     """
-    Validates the object passed in to the wrapped function, ``arg``, with target
-    unit or physical type, ``target``.
+    Validate that an argument has an allowed unit or physical type.
+
+    Parameters
+    ----------
+    param_name : str
+        Name of the argument, used in error messages.
+    func_name : str
+        Name of the function, used in error messages.
+    arg : object
+        Argument value to check.
+    targets : iterable of str, UnitBase, or PhysicalType
+        Allowed units or physical types. If empty, no check is done.
+    equivalencies : list of tuple
+        Unit equivalencies to allow.
+    strict_dimensionless : bool, optional
+        If `True`, numbers without units are not accepted for dimensionless
+        targets. Default is `False`.
+
+    Raises
+    ------
+    TypeError
+        If ``arg`` has no unit or its unit cannot be checked.
+    UnitsError
+        If ``arg`` is not in one of the allowed units.
+    ValueError
+        If a target is not a valid unit or physical type.
     """
     if len(targets) == 0:
         return
@@ -295,7 +319,7 @@ class QuantityInput:
 
                 # Now we loop over the allowed units/physical types and validate
                 #   the value of the argument:
-                _validate_arg_value(
+                validate_arg_value(
                     param.name,
                     wrapped_function.__name__,
                     arg,
@@ -329,7 +353,7 @@ class QuantityInput:
                 valid_targets = [
                     t for t in target if isinstance(t, (str, UnitBase, PhysicalType))
                 ]
-                _validate_arg_value(
+                validate_arg_value(
                     "return",
                     wrapped_function.__name__,
                     return_,

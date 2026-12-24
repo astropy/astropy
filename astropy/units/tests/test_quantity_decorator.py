@@ -487,3 +487,16 @@ def test_annotated_not_unit():
     assert myfunc(1) == 1
     assert myfunc(1 * u.m) == 1 * u.m
     assert myfunc(1 * u.s) == 1 * u.s
+
+
+def test_validate_arg_value_public_api():
+    from astropy.units.decorators import validate_arg_value
+
+    validate_arg_value("x", "func", 1 * u.m, [u.m], [])
+    validate_arg_value("x", "func", 1, [u.dimensionless_unscaled], [])
+    assert u.validate_arg_value is validate_arg_value
+
+    with pytest.raises(u.UnitsError, match="Argument 'x' to function 'func'"):
+        validate_arg_value("x", "func", 1 * u.s, [u.m], [])
+    with pytest.raises(TypeError, match="no 'unit' attribute"):
+        validate_arg_value("x", "func", 1, [u.m], [])
