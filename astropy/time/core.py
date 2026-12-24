@@ -28,7 +28,11 @@ from astropy.utils import lazyproperty
 from astropy.utils.compat import NUMPY_LT_2_5
 from astropy.utils.data_info import MixinInfo, data_info_factory
 from astropy.utils.decorators import deprecated
-from astropy.utils.exceptions import AstropyDeprecationWarning, AstropyWarning
+from astropy.utils.exceptions import (
+    AstropyDeprecationWarning,
+    AstropyUserWarning,
+    AstropyWarning,
+)
 from astropy.utils.masked import (
     MaskableShapedLikeNDArray,
     Masked,
@@ -2587,7 +2591,7 @@ class Time(TimeBase):
                     "Using the earliest available value instead, which can be "
                     "wrong by minutes for historical dates. To avoid this, set "
                     "Time.delta_ut1_utc yourself (e.g., from a Delta T model).",
-                    AstropyWarning,
+                    AstropyUserWarning,
                 )
 
             self._set_delta_ut1_utc(delta)
