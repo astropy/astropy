@@ -1592,6 +1592,23 @@ class TestHistogramFunctions:
                 e_bin = e_bin * e_unit
             assert_array_equal(o_bin, e_bin)
 
+    @pytest.mark.parametrize("function", [np.histogram, np.histogram2d, np.histogramdd])
+    @pytest.mark.parametrize("weight_unit", [u.s, u.ms, u.one])
+    def test_weighted_density_normalization(self, function, weight_unit):
+        x, y = self.x, self.y
+        weights = np.arange(1, len(x) + 1) * weight_unit
+        if function is np.histogram:
+            hist, edges = function(x, bins=2, weights=weights, density=True)
+            integral = np.sum(hist * np.diff(edges))
+        else:
+            args = (x, y) if function is np.histogram2d else ((x, y),)
+            hist, *edges = function(*args, bins=2, weights=weights, density=True)
+            if function is np.histogramdd:
+                edges = edges[0]
+            integral = np.sum(hist * np.diff(edges[0])[:, None] * np.diff(edges[1]))
+        assert integral.unit == u.one
+        assert_allclose(integral.value, 1)
+
     def test_histogram(self):
         x = self.x
         weights = self.weights
@@ -1635,7 +1652,7 @@ class TestHistogramFunctions:
             density=True,
             value_args=(x.value, [1.25, 2.0]),
             value_kwargs=dict(weights=weights.value),
-            expected_units=(weights.unit / x.unit, x.unit),
+            expected_units=(1 / x.unit, x.unit),
         )
 
         with pytest.raises(u.UnitsError):

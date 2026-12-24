@@ -1039,7 +1039,7 @@ def histogram(a, bins=10, range=None, density=None, weights=None):
         range = _check_range(range, a.unit)
 
     if density:
-        unit = (unit or 1) / a.unit
+        unit = 1 / a.unit
 
     return (
         (a.value, bins, range),
@@ -1083,7 +1083,7 @@ def histogram2d(x, y, bins=10, range=None, density=None, weights=None):
         )
 
     if density:
-        unit = (unit or 1) / x.unit / y.unit
+        unit = 1 / x.unit / y.unit
 
     return (
         (x.value, y.value, bins, range),
@@ -1134,7 +1134,7 @@ def histogramdd(sample, bins=10, range=None, density=None, weights=None):
         range = tuple(_check_range(r, unit) for (r, unit) in zip(range, sample_units))
 
     if density:
-        unit = functools.reduce(operator.truediv, sample_units, (unit or 1))
+        unit = functools.reduce(operator.truediv, sample_units, 1)
 
     return (
         (sample, bins, range),
