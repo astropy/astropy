@@ -11,13 +11,14 @@ from matplotlib.figure import Figure
 from matplotlib.transforms import Affine2D, IdentityTransform
 
 from astropy import units as u
-from astropy.coordinates import FK5, ICRS, SkyCoord
+from astropy.coordinates import FK5, ICRS, AltAz, SkyCoord
 from astropy.io import fits
 from astropy.tests.figures import figure_test
 from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 from astropy.units import Quantity
 from astropy.utils.data import get_pkg_data_filename
+from astropy.visualization.wcsaxes.formatter_locator import AngleFormatterLocator
 from astropy.visualization.wcsaxes.frame import RectangularFrame, RectangularFrame1D
 from astropy.visualization.wcsaxes.wcsapi import (
     WCSPixel2WorldTransform,
@@ -602,6 +603,76 @@ def test_coord_type_ra_non_interned_deg_unit():
 
     assert coord_meta["type"] == ["longitude", "latitude"]
     assert coord_meta["format_unit"] == [u.hourangle, u.Unit("1 deg")]
+
+
+class LowLevelWCSAltAz(BaseLowLevelWCS):
+    def __init__(self, physical_types):
+        self._physical_types = physical_types
+
+    @property
+    def pixel_n_dim(self):
+        return 2
+
+    @property
+    def world_n_dim(self):
+        return 2
+
+    @property
+    def world_axis_physical_types(self):
+        return self._physical_types
+
+    @property
+    def world_axis_units(self):
+        return ["deg", "deg"]
+
+    @property
+    def world_axis_names(self):
+        return ["Azimuth", "Altitude"]
+
+    def pixel_to_world_values(self, *pixel_arrays):
+        return pixel_arrays
+
+    def world_to_pixel_values(self, *world_arrays):
+        return world_arrays
+
+    @property
+    def world_axis_object_components(self):
+        return [
+            ("celestial", 0, "spherical.lon.degree"),
+            ("celestial", 1, "spherical.lat.degree"),
+        ]
+
+    @property
+    def world_axis_object_classes(self):
+        return {"celestial": (SkyCoord, (), {"frame": AltAz(), "unit": "deg"})}
+
+
+@pytest.mark.parametrize(
+    "physical_types",
+    [
+        ["pos.az.azi", "pos.az.alt"],
+        ["pos.az", "pos.az.alt"],
+        ["custom:pos.altaz.az", "custom:pos.altaz.alt"],
+    ],
+)
+def test_coord_type_altaz(physical_types):
+    # Regression test for gh-21133: azimuth should map to longitude (with
+    # wrapping and AngleFormatterLocator) and altitude to latitude.
+    wcs = LowLevelWCSAltAz(physical_types)
+    _, coord_meta = transform_coord_meta_from_wcs(wcs, RectangularFrame)
+
+    assert coord_meta["type"] == ["longitude", "latitude"]
+    assert coord_meta["format_unit"] == [u.deg, u.deg]
+    assert coord_meta["wrap"] == [None, None]
+
+    fig = Figure()
+    ax = fig.add_subplot(111, projection=wcs)
+    assert ax.coords[0].coord_type == "longitude"
+    assert ax.coords[0].coord_wrap == 360 * u.deg
+    assert isinstance(ax.coords[0]._formatter_locator, AngleFormatterLocator)
+    assert ax.coords[1].coord_type == "latitude"
+    assert ax.coords[1].coord_wrap is None
+    assert isinstance(ax.coords[1]._formatter_locator, AngleFormatterLocator)
 
 
 def test_coord_type_1d_1d_wcs():
