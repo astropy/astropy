@@ -1148,7 +1148,10 @@ scale along with the auto-download feature::
     rotation. As a user it is **your responsibility** to understand the
     accuracy of IERS predictions if your science depends on that. If you
     request ``UT1-UTC`` for times beyond the range of IERS table data then the
-    nearest available values will be provided.
+    nearest available values will be provided. In particular, for times before
+    the start of the IERS table, the earliest value is used and an
+    :class:`~astropy.utils.exceptions.AstropyWarning` is emitted; see
+    :ref:`time-before-iers`.
 
 .. _time-leap-seconds:
 
@@ -1165,6 +1168,39 @@ In the case of the TDB to TT offset, most users need only provide the
 :attr:`~astropy.time.Time.delta_tdb_tt` attribute is not explicitly set, then
 the |PyERFA| routine `erfa.dtdb` will be used to compute the TDB to TT
 offset. If ``location`` is not specified, the center of the Earth is assumed.
+
+.. _time-before-iers:
+
+Times Before the IERS Table
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+IERS values are based on precise measurements of the Earth's rotation, which
+only exist from the 1960s onwards. For times before the start of the IERS table,
+Astropy uses the earliest available ``UT1-UTC`` value and emits a warning,
+because this value can be wrong by minutes for historical dates.
+
+The difference between time based on the Earth's rotation and uniform
+atomic-based time is usually expressed as ``ΔT = TT - UT1``. It grows over the
+centuries as the Earth's rotation slows: it is about 69 s today, but about 26
+minutes in the year 1000.
+
+If you need UT1 for historical dates, you can compute ΔT from a published model
+and set :attr:`~astropy.time.Time.delta_ut1_utc` yourself, using
+``UT1 - UTC = (TT - UTC) - ΔT``. Setting it also avoids the warning. For
+example, for the year 1000, a ΔT of about 1574 s gives::
+
+  >>> t = Time('1000-01-01 12:00:00', scale='utc')  # doctest: +IGNORE_WARNINGS
+  >>> delta_t = 1574.0  # ΔT in seconds, from a published model
+  >>> t.delta_ut1_utc = 32.184 - delta_t  # UT1 - UTC = (TT - UTC) - ΔT
+  >>> t.ut1.iso  # doctest: +IGNORE_WARNINGS
+  '1000-01-01 11:34:18.184'
+
+ΔT values for historical dates are available from several published models, e.g.
+the `polynomial expressions by Espenak & Meeus
+<https://eclipse.gsfc.nasa.gov/SEcat5/deltatpoly.html>`_, or the values derived
+from historical eclipse records by `Stephenson, Morrison & Hohenkerk (2016)
+<https://doi.org/10.1098/rspa.2016.0404>`_. Which one is appropriate depends on
+your use case.
 
 Example
 ~~~~~~~

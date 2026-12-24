@@ -1,0 +1,3 @@
+``Time`` now emits an ``AstropyWarning`` when UT1-UTC is requested for times
+before the start of the IERS table, where the earliest available value is used.
+Set ``Time.delta_ut1_utc`` explicitly (e.g., from a Delta T model) to avoid this.
