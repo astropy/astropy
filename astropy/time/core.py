@@ -10,6 +10,7 @@ import copy
 import operator
 import os
 from collections import defaultdict
+from collections.abc import Iterable, Iterator, Mapping
 from datetime import UTC, date, datetime
 from itertools import pairwise
 from time import strftime
@@ -3353,6 +3354,20 @@ def _make_array(val, copy=None):
     val : ndarray
         Array version of ``val``.
     """
+    if isinstance(val, Iterator):
+        val = list(val)
+    elif isinstance(val, Iterable) and not isinstance(
+        val, (str, bytes, np.ndarray, Mapping, Time, tuple, list)
+    ):
+        it = iter(val)
+        try:
+            first = next(it)
+        except StopIteration:
+            pass
+        else:
+            if isinstance(first, Time):
+                val = [first, *it]
+
     if isinstance(val, (tuple, list)) and len(val) > 0 and isinstance(val[0], Time):
         dtype = object
     else:

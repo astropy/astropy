@@ -727,6 +727,13 @@ class TestBasic:
         assert t3.format == t1.format  # yday
         assert np.all(t3.value == np.concatenate([[t1.tt.yday], t2.tt.yday]))
 
+        # Init from an iterable of Time objects
+        t6 = Time(t for t in [t1, t2])
+        assert t6.shape == (3,)
+        assert t6.scale == t1.scale
+        assert t6.format == t1.format
+        assert np.all(t6.value == np.concatenate([[t1.yday], t2.tai.yday]))
+
         # OK, how likely is this... but might as well test.
         mjd = np.arange(50000.0, 50006.0)
         frac = np.arange(0.0, 0.999, 0.2)
