@@ -1,0 +1,5 @@
+Fixed a bug where ``Time`` and ``TimeDelta`` ignored the unit of a ``Quantity``,
+or of a table column with a unit, if any element of the input was masked. The
+values were interpreted in the format's own unit, so that, e.g., seconds were
+taken as days. Input that is rejected when nothing is masked, such as a
+``Quantity`` with a non-time unit, is now also rejected if elements are masked.

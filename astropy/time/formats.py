@@ -497,12 +497,20 @@ class TimeFormat:
         -------
         val, val2 : ndarray
             Arrays with masked values filled with the fill value for this format.
-            These are copies of the originals.
+            These are copies of the originals. For floating point input with a
+            unit, the unit is kept and the fill value is expressed in it.
         """
+        # Units are only used for floating point input (see _check_val_type), so
+        # only keep subclasses like Quantity, or Column with a unit, for those.
+        if val.dtype.kind != "f":
+            val = val.view(np.ndarray)
+        if val2 is not None and val2.dtype.kind != "f":
+            val2 = val2.view(np.ndarray)
+
         if val2 is None:
-            val, mask = np.broadcast_arrays(val, mask)
+            val, mask = np.broadcast_arrays(val, mask, subok=True)
         else:
-            val, val2, mask = np.broadcast_arrays(val, val2, mask)
+            val, val2, mask = np.broadcast_arrays(val, val2, mask, subok=True)
             val2 = val2.copy()
             val2[mask] = np.zeros_like(val2, shape=())
 
@@ -510,6 +518,18 @@ class TimeFormat:
         # is "*" for any matching input, but for a custom subformat the fill value
         # needs to be compatible with the specified subformat.
         fill_value = cls.fill_value(in_subfmt)
+
+        if (unit := getattr(val, "unit", None)) is not None:
+            try:
+                # fill_value is in the format unit; cls.unit is days per format
+                # unit (1 when unset). Express it in the unit of the input.
+                fill_value = (
+                    float(fill_value) * getattr(cls, "unit", 1.0) * u.day
+                ).to_value(unit)
+            except (TypeError, ValueError):
+                # Not a time unit or not a numerical format. Any finite value will
+                # do, since _check_val_type raises the appropriate exception.
+                fill_value = 0.0
 
         # For string types ensure that the numpy string length is long enough to
         # hold the fill value for the specified subformat.
@@ -519,7 +539,8 @@ class TimeFormat:
             val = val.astype(f"{val_kind}{new_width}")  # Makes copy.
         else:
             val = val.copy()
-        val[mask] = fill_value
+        # Use an ndarray view, since Quantity does not accept values without a unit.
+        val.view(np.ndarray)[mask] = fill_value
         return val, val2
 
 

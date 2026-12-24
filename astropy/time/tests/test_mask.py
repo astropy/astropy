@@ -1,6 +1,8 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 
+import datetime
 import functools
+from decimal import Decimal
 
 import numpy as np
 import numpy.testing as npt
@@ -8,7 +10,7 @@ import pytest
 
 from astropy import units as u
 from astropy.coordinates import EarthLocation
-from astropy.table import QTable, Table, vstack
+from astropy.table import Column, MaskedColumn, QTable, Table, vstack
 from astropy.time import Time, TimeDelta, conf
 from astropy.utils import iers
 from astropy.utils.compat.optional_deps import HAS_H5PY
@@ -528,3 +530,264 @@ def test_insert_masked_table_add_row():
     tbl.add_row([Time("2010:001")])
     assert tbl["time"].masked
     npt.assert_array_equal(tbl["time"].mask, [True, False, True, False])
+
+
+def _masked_quantity(values, unit, mask, kind):
+    """Build a masked Quantity in one of the supported ways."""
+    values = np.asarray(values, dtype=float)
+    if kind == "masked_of_quantity":
+        return Masked(values * unit, mask=mask)
+    if kind == "quantity_of_masked":
+        return u.Quantity(Masked(values, mask=mask), unit)
+    if kind == "ma_of_quantity":
+        return np.ma.MaskedArray(values * unit, mask=mask)
+    raise ValueError(kind)
+
+
+def _assert_same_jd(got, expected, mask):
+    """Check mask and that the unmasked elements have identical jd1/jd2."""
+    mask = np.broadcast_to(mask, np.shape(got.jd1))
+    assert got.masked
+    assert np.array_equal(np.broadcast_to(got.mask, mask.shape), mask)
+    for attr in ("jd1", "jd2"):
+        np.testing.assert_array_equal(
+            np.asarray(getattr(got, attr), dtype=float)[~mask],
+            np.broadcast_to(
+                np.asarray(getattr(expected, attr), dtype=float), mask.shape
+            )[~mask],
+        )
+
+
+KINDS = ["masked_of_quantity", "quantity_of_masked", "ma_of_quantity"]
+MASKS = [
+    np.False_,
+    np.array([False, False]),
+    np.array([False, True]),
+    np.array([True, True]),
+]
+
+
+# Regression tests for gh-21156: the unit of a Quantity was ignored by Time and
+# TimeDelta as soon as any element of the input was masked.
+
+
+def test_masked_quantity_issue_21156_example():
+    start = Time("2024-01-01T00:00:00")
+    exposure = Masked([90.0, 60.0] * u.s, mask=[False, True])
+    td = TimeDelta(exposure)
+    assert td.to_value(u.s)[0] == 90.0
+    assert np.array_equal(td.mask, [False, True])
+    added = start + exposure
+    assert added.isot[0] == "2024-01-01T00:01:30.000"
+    assert np.array_equal(added.mask, [False, True])
+
+    t = Time(Masked([59047452.0, 59047452.0] * u.hour, mask=[False, True]), format="jd")
+    assert t.isot[0] == "2024-01-01T00:00:00.000"
+
+
+# np.ma.MaskedArray does not expose the unit of its Quantity data, so TimeDelta
+# emits TimeDeltaMissingUnitWarning (this warning predates the fix for gh-21156).
+@pytest.mark.filterwarnings(
+    "ignore:Numerical value without unit or explicit format passed to"
+    " TimeDelta:astropy.time.core.TimeDeltaMissingUnitWarning"
+)
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("unit", [u.s, u.min, u.hour, u.day])
+@pytest.mark.parametrize("mask", MASKS, ids=["scalar", "none", "partial", "all"])
+def test_timedelta_masked_quantity_keeps_unit(kind, unit, mask):
+    values = np.array([90.0, 60.0])
+    mq = _masked_quantity(values, unit, mask, kind)
+    got = TimeDelta(mq)
+    expected = TimeDelta(values * unit)
+    _assert_same_jd(got, expected, mask)
+    # Same result as the unmasked Quantity plus an explicit mask afterwards.
+    out = got.to_value(u.s)
+    m = np.broadcast_to(mask, (2,))
+    np.testing.assert_array_equal(
+        np.asarray(out.unmasked)[~m], expected.to_value(u.s)[~m]
+    )
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("mask", MASKS, ids=["scalar", "none", "partial", "all"])
+@pytest.mark.parametrize(
+    ("fmt", "unit", "values"),
+    [
+        ("jd", u.hour, [59047452.0, 59047452.0]),
+        ("jd", u.day, [2460310.5, 2460311.5]),
+        ("jd", u.s, [2460310.5 * 86400, 2460311.5 * 86400]),
+        ("mjd", u.day, [60310.0, 60311.0]),
+        ("mjd", u.s, [60310.0 * 86400, 60311.0 * 86400]),
+        ("mjd", u.min, [60310.0 * 1440, 60310.5 * 1440]),
+        ("unix", u.s, [1.7e9, 1.7e9 + 90]),
+        ("unix", u.hour, [1.7e9 / 3600, (1.7e9 + 90) / 3600]),
+        ("cxcsec", u.s, [1.0e8, 1.0e8 + 30]),
+        ("cxcsec", u.day, [1.0e8 / 86400, (1.0e8 + 30) / 86400]),
+        ("gps", u.s, [1.0e9, 1.0e9 + 15]),
+        ("gps", u.min, [1.0e9 / 60, (1.0e9 + 60) / 60]),
+        ("jyear", u.yr, [2024.0, 2025.0]),
+        ("stardate", u.day, [2460310.5, 2460311.0]),
+        ("plot_date", u.day, [2460310.5, 2460311.0]),
+    ],
+)
+def test_time_masked_quantity_keeps_unit(kind, mask, fmt, unit, values):
+    values = np.array(values)
+    got = Time(_masked_quantity(values, unit, mask, kind), format=fmt)
+    expected = Time(values * unit, format=fmt)
+    _assert_same_jd(got, expected, mask)
+
+
+@pytest.mark.parametrize(
+    ("fmt", "native_unit", "unit"),
+    [
+        ("jd", u.day, u.hour),
+        ("mjd", u.day, u.s),
+        ("unix", u.s, u.day),
+        ("cxcsec", u.s, u.day),
+        ("gps", u.s, u.min),
+        ("jyear", u.yr, u.day),
+    ],
+)
+def test_masked_quantity_fill_value(fmt, native_unit, unit):
+    """The (hidden) fill value should not depend on the unit of the input."""
+    values = [2000.0, 2001.0] * native_unit
+    got = Time(Masked(values.to(unit), mask=[False, True]), format=fmt)
+    plain = Time(Masked(values.value, mask=[False, True]), format=fmt)
+    dt = got.unmasked[1] - plain.unmasked[1]
+    npt.assert_allclose(dt.to_value(u.s), 0.0, atol=1e-3)
+
+
+@pytest.mark.parametrize(
+    ("values", "kwargs"),
+    [
+        (["2001-01-01", "2002-01-01"], {}),
+        (["2001-01-01", "2002-01-01"], {"format": "iso"}),
+        ([b"2001-01-01", b"2002-01-01"], {"format": "iso"}),
+        (
+            [datetime.datetime(2001, 1, 1), datetime.datetime(2002, 1, 1)],
+            {"format": "datetime"},
+        ),
+        (
+            np.array(["2001-01-01", "2002-01-01"], dtype="datetime64[D]"),
+            {"format": "datetime64"},
+        ),
+        (
+            [Decimal("2451910.5"), Decimal("2452275.5")],
+            {"format": "jd", "in_subfmt": "decimal"},
+        ),
+    ],
+)
+def test_masked_column_non_float_ignores_unit(values, kwargs):
+    """A unit on a column of, e.g., strings has no meaning for Time."""
+    got = Time(MaskedColumn(values, mask=[False, True], unit="d"), **kwargs)
+    expected = Time(Column(values, unit="d"), **kwargs)
+    npt.assert_array_equal(got.mask, [False, True])
+    assert got[0] == expected[0]
+
+
+def test_masked_string_column_numeric_format():
+    """The Column class should not propagate to the internal jd1 and jd2."""
+    col = MaskedColumn(["2455256.5", "2455257.5"], mask=[False, True])
+    t = Time(col, format="jd", in_subfmt="str")
+    npt.assert_array_equal(t.jd.mask, [False, True])
+    assert t[:1].jd == 2455256.5
+
+
+def test_masked_column_with_unit():
+    td = TimeDelta(MaskedColumn([90.0, 60.0], mask=[False, True], unit="s"))
+    npt.assert_array_equal(td.mask, [False, True])
+    assert td[0] == TimeDelta(90.0 * u.s)
+
+
+def test_masked_mix_float_and_quantity():
+    val = Masked([2451545.0, 2451546.0], mask=[False, True])
+    with pytest.raises(ValueError, match="Cannot mix float and Quantity inputs"):
+        Time(val, [1.0, 2.0] * u.hour, format="jd")
+
+
+def test_masked_quantity_multidimensional():
+    data = np.array([[90.0, 60.0], [30.0, 15.0]])
+    mask = np.array([[False, True], [True, False]])
+    got = TimeDelta(Masked(data * u.min, mask=mask))
+    _assert_same_jd(got, TimeDelta(data * u.min), mask)
+
+    data3 = np.arange(8.0).reshape(2, 2, 2) + 1.0
+    mask3 = np.arange(8).reshape(2, 2, 2) % 3 == 0
+    got3 = Time(Masked(data3 * u.hour, mask=mask3) + 2460310.5 * u.day, format="jd")
+    _assert_same_jd(got3, Time(data3 * u.hour + 2460310.5 * u.day, format="jd"), mask3)
+
+    # Masked scalar.
+    scalar = TimeDelta(Masked(90.0 * u.s, mask=True))
+    assert scalar.masked and scalar.mask
+    scalar = TimeDelta(Masked(90.0 * u.s, mask=False))
+    assert scalar.masked and not scalar.mask
+    assert scalar == TimeDelta(90.0 * u.s)
+
+
+def test_masked_quantity_val2():
+    jd1 = np.array([2460310.5, 2460311.5])
+    extra = np.array([0.5, 2.0]) * u.hour
+    mask = [False, True]
+    # Both val and val2 are masked Quantities, with different units.
+    got = Time(Masked(jd1 * u.day, mask=mask), Masked(extra, mask=mask), format="jd")
+    _assert_same_jd(got, Time(jd1 * u.day, extra, format="jd"), mask)
+
+    mask2 = [True, False]
+    v2 = Masked(np.array([1.0, 2.0]) * u.s, mask=mask2)
+    # Only val2 carries the mask, val is an unmasked Quantity.
+    got = Time(jd1 * u.day, v2, format="jd")
+    _assert_same_jd(
+        got, Time(jd1 * u.day, np.array([1.0, 2.0]) * u.s, format="jd"), mask2
+    )
+
+    # TimeDelta with val and val2.
+    got = TimeDelta(
+        Masked([1.0, 2.0] * u.day, mask=mask), Masked([0.5, 0.25] * u.day, mask=mask)
+    )
+    _assert_same_jd(got, TimeDelta([1.0, 2.0] * u.day, [0.5, 0.25] * u.day), mask)
+
+
+@pytest.mark.parametrize("fmt", ["jd", "mjd", "unix", "cxcsec", "gps"])
+@pytest.mark.parametrize(
+    "mask", [np.array([False, False]), np.array([False, True]), np.array([True, True])]
+)
+def test_masked_quantity_invalid_unit_raises(fmt, mask):
+    mq = Masked(np.array([1.0, 2.0]) * u.m, mask=mask)
+    with pytest.raises(u.UnitConversionError, match="only quantities with time units"):
+        Time(mq, format=fmt)
+    with pytest.raises(u.UnitConversionError, match="only quantities with time units"):
+        TimeDelta(mq, format="jd")
+
+
+@pytest.mark.parametrize("fmt", ["decimalyear", "byear"])
+def test_masked_quantity_rejected_like_unmasked(fmt):
+    # These formats do not accept Quantity input; masked input must not sneak through.
+    with pytest.raises(ValueError, match="cannot use Quantities"):
+        Time([2000.0, 2001.0] * u.yr, format=fmt)
+    with pytest.raises(ValueError, match="cannot use Quantities"):
+        Time(Masked([2000.0, 2001.0] * u.yr, mask=[False, True]), format=fmt)
+
+
+@pytest.mark.filterwarnings(
+    "ignore:Numerical value without unit or explicit format passed to"
+    " TimeDelta:astropy.time.core.TimeDeltaMissingUnitWarning"
+)
+def test_masked_quantity_does_not_mutate_input():
+    base = np.array([90.0, 60.0])
+    mq = Masked(base * u.s, mask=[False, True])
+    q_of_m = u.Quantity(Masked(base.copy(), mask=[False, True]), u.s)
+    ma = np.ma.MaskedArray(base * u.s, mask=[False, True])
+    TimeDelta(mq)
+    Time(q_of_m, format="jd")
+    TimeDelta(ma)
+    for obj in (mq, q_of_m):
+        np.testing.assert_array_equal(obj.unmasked.value, base)
+        np.testing.assert_array_equal(obj.mask, [False, True])
+    np.testing.assert_array_equal(ma.data.value, base)
+    np.testing.assert_array_equal(ma.mask, [False, True])
+
+    q1 = np.array([2460310.5, 2460311.5]) * u.day
+    q2 = Masked(np.array([0.25, 0.5]) * u.hour, mask=[False, True])
+    Time(q1, q2, format="jd")
+    np.testing.assert_array_equal(q1.value, [2460310.5, 2460311.5])
+    np.testing.assert_array_equal(q2.unmasked.value, [0.25, 0.5])
