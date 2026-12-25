@@ -1531,10 +1531,10 @@ def _sort_masked_time(data, mask):
 
 SORT_MASKED_COLS = {
     "MaskedColumn": lambda d, m: MaskedColumn(d, mask=m),
-    "Masked int": lambda d, m: Masked(d, mask=m),
-    "Masked float": lambda d, m: Masked(d.astype(float), mask=m),
-    "Masked Quantity": lambda d, m: Masked(d * u.m, mask=m),
-    "masked Time": _sort_masked_time,
+    "Masked_int": lambda d, m: Masked(d, mask=m),
+    "Masked_float": lambda d, m: Masked(d.astype(float), mask=m),
+    "Masked_Quantity": lambda d, m: Masked(d * u.m, mask=m),
+    "masked_Time": _sort_masked_time,
 }
 
 
@@ -1635,10 +1635,17 @@ def test_sort_masked_object_key(make_col, mask, expected):
 @pytest.mark.parametrize(
     "data, mask",
     [
-        (np.array([[1, 2], [0, 1], [3, 0]]), [[0, 0], [1, 0], [0, 0]]),
-        (np.zeros(3, dtype=[("x", "i8"), ("y", "f8", (2,))]), False),
+        pytest.param(
+            np.array([[1, 2], [0, 1], [3, 0]]),
+            [[0, 0], [1, 0], [0, 0]],
+            id="2d",
+        ),
+        pytest.param(
+            np.zeros(3, dtype=[("x", "i8"), ("y", "f8", (2,))]),
+            False,
+            id="structured_with_2d_field",
+        ),
     ],
-    ids=["2-d", "structured with 2-d field"],
 )
 def test_sort_masked_multidim_key_not_sortable(data, mask):
     """A multidimensional Masked key would give a 2-d index array (see #21039)."""
