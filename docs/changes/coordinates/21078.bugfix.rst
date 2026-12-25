@@ -1,0 +1,2 @@
+Fix ``offset_by`` so that the returned latitude has the same shape as the
+returned longitude when only the input longitude is an array.

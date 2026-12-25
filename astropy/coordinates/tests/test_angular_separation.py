@@ -57,3 +57,24 @@ def test_proj_separations():
         c1 + c2
     with pytest.raises(TypeError):
         c1 - c2
+
+
+@pytest.mark.parametrize(
+    "lon, lat, posang, distance",
+    [
+        ([0, 10] * u.deg, 0 * u.deg, 0 * u.deg, 15 * u.deg),
+        (0 * u.deg, [0, 10] * u.deg, 0 * u.deg, 15 * u.deg),
+        (0 * u.deg, 0 * u.deg, [0, 90] * u.deg, 15 * u.deg),
+        (0 * u.deg, 0 * u.deg, 0 * u.deg, [5, 15] * u.deg),
+    ],
+)
+def test_offset_by_broadcasts_lon_and_lat(lon, lat, posang, distance):
+    """Both outputs of offset_by have the broadcast shape of the inputs.
+
+    Regression test for #21078.
+    """
+    from astropy.coordinates import offset_by
+
+    outlon, outlat = offset_by(lon, lat, posang, distance)
+    assert outlon.shape == (2,)
+    assert outlat.shape == (2,)
