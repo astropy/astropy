@@ -328,6 +328,30 @@ def test_xdg_variables(
 
 @pytest.mark.parametrize("dirtype", _DirType)
 @pytest.mark.usefixtures("ignore_config_paths_global_state")
+def test_xdg_symlink_to_custom_directory(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    dirtype: _DirType,
+) -> None:
+    # Regression test for #18820: an existing symlink under XDG_*_HOME
+    # should be honored even when it points outside the legacy directory.
+    target = tmp_path / "external"
+    target.mkdir()
+    xdg_home = tmp_path / "xdg"
+    xdg_home.mkdir()
+    link = xdg_home / "astropy"
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except PermissionError:
+        pytest.skip("Creating directory symlinks requires additional privileges")
+
+    monkeypatch.setenv(f"XDG_{dirtype.name}_HOME", str(xdg_home))
+    assert dirtype.path_getter().samefile(target)
+    assert link.is_symlink()
+
+
+@pytest.mark.parametrize("dirtype", _DirType)
+@pytest.mark.usefixtures("ignore_config_paths_global_state")
 def test_env_variables_missing_dir(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
