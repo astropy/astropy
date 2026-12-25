@@ -155,6 +155,14 @@ def offset_by(lon, lat, posang, distance):
     outlon = (Angle(lon, u.radian) + A).wrap_at(360.0 * u.deg).to(u.deg)
     outlat = Angle(np.arcsin(cos_b), u.radian).to(u.deg)
 
+    # The two outputs come out with different shapes when only some of the
+    # inputs are arrays: an array longitude with a scalar latitude gives an
+    # array longitude and a scalar latitude. Broadcast both to the shape
+    # implied by all the inputs, as documented above.
+    if np.shape(outlon) != np.shape(outlat):
+        outlon, outlat = (Angle(array, u.deg)
+                          for array in np.broadcast_arrays(outlon, outlat))
+
     return outlon, outlat
 
 
