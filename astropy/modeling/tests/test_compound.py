@@ -1250,16 +1250,29 @@ def numerical_partial_deriv(model, *inputs, param_idx, delta=1e-5):
     "model",
     [
         pytest.param(
-            m, id=m._format_expression(format_leaf=lambda i, l: type(l).__name__)
-        )
-        for m in [
             Gaussian1D(5, 2, 3) + Linear1D(2, 3),
+            id="Gaussian1D_ADD_Linear1D",
+        ),
+        pytest.param(
             Gaussian1D(5, 2, 3) - Linear1D(2, 3),
+            id="Gaussian1D_SUB_Linear1D",
+        ),
+        pytest.param(
             Polynomial1D(2) * Gaussian1D(),
+            id="Polynomial1D_MUL_Gaussian1D",
+        ),
+        pytest.param(
             Polynomial1D(2) / Gaussian1D(),
+            id="Polynomial1D_DIV_Gaussian1D",
+        ),
+        pytest.param(
             Polynomial1D(2) + Gaussian1D(),
+            id="Polynomial1D_ADD_Gaussian1D",
+        ),
+        pytest.param(
             Polynomial2D(2) + Gaussian2D(),
-        ]
+            id="Polynomial2D_ADD_Gaussian2D",
+        ),
     ],
 )
 @pytest.mark.parametrize("input_ndim", (1, 2))

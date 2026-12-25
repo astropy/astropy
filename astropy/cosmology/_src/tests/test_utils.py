@@ -122,21 +122,21 @@ class TestDeprecatedKeywords:
                 (),
                 {"a": 1, "b": 2, "c": 3, "d": 4},
                 r"Passing 'a' as keyword is deprecated since",
-                id="1 deprecation, 1 warn",
+                id="1-deprecation_1-warn",
             ),
             pytest.param(
                 2,
                 (1,),
                 {"b": 2, "c": 3, "d": 4},
                 r"Passing 'b' as keyword is deprecated since",
-                id="2 deprecation, 1 warn",
+                id="2-deprecation_1-warn",
             ),
             pytest.param(
                 2,
                 (),
                 {"a": 1, "b": 2, "c": 3, "d": 4},
                 r"Passing \['a', 'b'\] arguments as keywords is deprecated since",
-                id="2 deprecations, 2 warns",
+                id="2-deprecations_2-warns",
             ),
             pytest.param(
                 4,
@@ -146,28 +146,28 @@ class TestDeprecatedKeywords:
                     r"Passing \['a', 'b', 'c', 'd'\] arguments as keywords "
                     "is deprecated since"
                 ),
-                id="4 deprecations, 4 warns",
+                id="4-deprecations_4-warns",
             ),
             pytest.param(
                 4,
                 (1,),
                 {"b": 2, "c": 3, "d": 4},
                 r"Passing \['b', 'c', 'd'\] arguments as keywords is deprecated since",
-                id="4 deprecations, 3 warns",
+                id="4-deprecations_3-warns",
             ),
             pytest.param(
                 4,
                 (1, 2),
                 {"c": 3, "d": 4},
                 r"Passing \['c', 'd'\] arguments as keywords is deprecated since",
-                id="4 deprecations, 2 warns",
+                id="4-deprecations_2-warns",
             ),
             pytest.param(
                 4,
                 (1, 2, 3),
                 {"d": 4},
                 r"Passing 'd' as keyword is deprecated since",
-                id="4 deprecations, 1 warn",
+                id="4-deprecations_1-warn",
             ),
         ],
     )

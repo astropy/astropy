@@ -5,7 +5,7 @@ Regression tests for the units.format package
 
 import re
 import warnings
-from collections.abc import Iterable
+from collections.abc import Generator, Iterable
 from contextlib import nullcontext
 from fractions import Fraction
 from typing import NamedTuple
@@ -55,6 +55,13 @@ def list_string_unit_pairs(
     ]
 
 
+def counter() -> Generator[str, None, None]:
+    c = 0
+    while True:
+        yield str(c)
+        c += 1
+
+
 @pytest.mark.parametrize(
     "test_pair",
     list_string_unit_pairs(
@@ -74,7 +81,7 @@ def list_string_unit_pairs(
         (["dex"], u.dex),
         (["dex(cm s**-2)", "dex(cm/s2)"], u.DexUnit(u.cm / u.s**2)),
     ),
-    ids=lambda x: x.string,
+    ids=lambda _: next(counter()),
 )
 def test_unit_grammar(test_pair: StringUnitPair):
     assert u_format.Generic.parse(test_pair.string) == test_pair.unit
@@ -132,7 +139,7 @@ def test_unit_grammar_fail(string):
         (["eps0/mu0"], cds.eps0 / cds.mu0),
         (["a0.s"], cds.a0 * u.s),
     ),
-    ids=lambda x: x.string,
+    ids=lambda _: next(counter()),
 )
 def test_cds_grammar(test_pair: StringUnitPair):
     assert u_format.CDS.parse(test_pair.string) == test_pair.unit
@@ -283,7 +290,7 @@ def test_cds_solLum_str():
             (u.count / u.s) * (1.0 / (u.pixel * u.s)),
         ),
     ),
-    ids=lambda x: x.string,
+    ids=lambda _: next(counter()),
 )
 def test_ogip_grammar(test_pair: StringUnitPair):
     assert u_format.OGIP.parse(test_pair.string) == test_pair.unit
@@ -319,25 +326,24 @@ def test_ogip_sqrt(string):
 @pytest.mark.parametrize(
     "string,message,unit",
     [
-        pytest.param(
+        (
             "m(s)**2",
             (
                 r"^if 'm\(s\)\*\*2' was meant to be a multiplication, "
                 r"it should have been written as 'm \(s\)\*\*2'.$"
             ),
             u.m * u.s**2,
-            id="m(s)**2",
         ),
-        pytest.param(
+        (
             "m(s)",
             (
                 r"^if 'm\(s\)' was meant to be a multiplication, "
                 r"it should have been written as 'm \(s\)'.$"
             ),
             u.m * u.s,
-            id="m(s)",
         ),
     ],
+    ids=lambda _: next(counter()),
 )
 def test_ogip_invalid_multiplication(string, message, unit):
     # Regression test for #16749
@@ -415,7 +421,7 @@ class TestRoundtripGeneric(RoundtripBase):
             for unit in u.__dict__.values()
             if (isinstance(unit, UnitBase) and not isinstance(unit, PrefixUnit))
         ],
-        ids=str,
+        ids=lambda _: next(counter()),
     )
     def test_roundtrip(self, unit):
         self.check_roundtrip(unit)
@@ -462,7 +468,7 @@ class TestRoundtripCDS(RoundtripBase):
     @pytest.mark.parametrize(
         "unit",
         [u for u in u_format.CDS._units.values() if not isinstance(u, PrefixUnit)],
-        ids=str,
+        ids=lambda _: next(counter()),
     )
     def test_roundtrip(self, unit):
         self.check_roundtrip(unit)
@@ -473,7 +479,9 @@ class TestRoundtripCDS(RoundtripBase):
         self.check_roundtrip_decompose(unit)
 
     @pytest.mark.parametrize(
-        "unit", [u.dex(unit) for unit in (u.cm / u.s**2, u.K, u.Lsun)], ids=str
+        "unit",
+        [u.dex(unit) for unit in (u.cm / u.s**2, u.K, u.Lsun)],
+        ids=lambda _: next(counter()),
     )
     def test_roundtrip_dex(self, unit):
         string = unit.to_string(format="cds")
@@ -491,7 +499,7 @@ class TestRoundtripOGIP(RoundtripBase):
             for unit in u_format.OGIP._units.values()
             if (isinstance(unit, UnitBase) and not isinstance(unit, PrefixUnit))
         ],
-        ids=str,
+        ids=lambda _: next(counter()),
     )
     def test_roundtrip(self, unit):
         if str(unit) == "0.001 Crab":
@@ -789,8 +797,8 @@ def test_invalid_deprecated_units_handling():
 @pytest.mark.parametrize(
     "unit,string",
     [
-        pytest.param(u.erg, "cm**2.g.s**-2", id="simple unit"),
-        pytest.param(u.erg / u.s, "cm**2.g.s**-3", id="composite unit"),
+        pytest.param(u.erg, "cm**2.g.s**-2", id="simple-unit"),
+        pytest.param(u.erg / u.s, "cm**2.g.s**-3", id="composite-unit"),
     ],
 )
 def test_deprecated_units_conversion_success(unit, string):
@@ -1209,7 +1217,7 @@ def test_function_format_styles_non_default_fraction(format_spec, fraction, stri
         (".1f", "1.0"),
         (".3e", "1.000"),
     ),
-    ids=lambda x: repr(x.format),
+    ids=lambda _: next(counter()),
 )
 def test_format_latex_one(test_pair: FormatStringPair):
     # see https://github.com/astropy/astropy/issues/12571
