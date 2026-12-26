@@ -834,9 +834,9 @@ def test_engine_type_error():
 
 @pytest.mark.parametrize(
     "masked",
-    [pytest.param(False, id="raw-array"), pytest.param(True, id="masked array")],
+    [pytest.param(False, id="raw-array"), pytest.param(True, id="masked-array")],
 )
-def test_nd_columun_as_index(masked):
+def test_nd_column_as_index(masked):
     # see https://github.com/astropy/astropy/issues/13292
     # and https://github.com/astropy/astropy/pull/16360
     t = Table()

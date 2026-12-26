@@ -415,7 +415,12 @@ for val in u.__dict__.values():
         COMPOSE_ROUNDTRIP.add(val)
 
 
-@pytest.mark.parametrize("unit", sorted(COMPOSE_ROUNDTRIP, key=str), ids=repr)
+def safe_test_id(obj: object) -> str:
+    """Replace characters not supported by pytest's -k command line selection"""
+    return str(obj).replace(" ", "_").replace("%", "percent")
+
+
+@pytest.mark.parametrize("unit", sorted(COMPOSE_ROUNDTRIP, key=str), ids=safe_test_id)
 def test_compose_roundtrip(unit):
     composed_list = unit.decompose().compose()
     found = False
@@ -442,7 +447,7 @@ for val in u.cgs.__dict__.values():
         COMPOSE_CGS_TO_SI.add(val)
 
 
-@pytest.mark.parametrize("unit", sorted(COMPOSE_CGS_TO_SI, key=str), ids=str)
+@pytest.mark.parametrize("unit", sorted(COMPOSE_CGS_TO_SI, key=str), ids=safe_test_id)
 def test_compose_cgs_to_si(unit):
     si = unit.to_system(u.si)
     assert [x.is_equivalent(unit) for x in si]
@@ -462,7 +467,7 @@ for val in u.si.__dict__.values():
         COMPOSE_SI_TO_CGS.add(val)
 
 
-@pytest.mark.parametrize("unit", sorted(COMPOSE_SI_TO_CGS, key=str), ids=str)
+@pytest.mark.parametrize("unit", sorted(COMPOSE_SI_TO_CGS, key=str), ids=safe_test_id)
 def test_compose_si_to_cgs(unit):
     # Can't convert things with Ampere to CGS without more context
     try:
@@ -771,7 +776,7 @@ def test_unit_module_dunder_all_nfkc_normalization():
 @pytest.mark.parametrize(
     "string",
     [
-        pytest.param("°", id="invalid characters"),  # Regression test for #18606
+        pytest.param("°", id="invalid-characters"),  # Regression test for #18606
         pytest.param("as", id="keyword"),  # Regression test for #18614
     ],
 )

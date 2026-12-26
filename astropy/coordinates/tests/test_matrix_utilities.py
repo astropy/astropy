@@ -81,17 +81,17 @@ def test_angle_axis():
     "matrix,expectation",
     [
         pytest.param(ROTATION_MATRIX, np.True_, id="rotation"),
-        pytest.param(IMPROPER_ROTATION_MATRIX, np.True_, id="improper rotation"),
+        pytest.param(IMPROPER_ROTATION_MATRIX, np.True_, id="improper-rotation"),
         pytest.param(
             np.stack((ROTATION_MATRIX, IMPROPER_ROTATION_MATRIX)),
             (np.True_, np.True_),
-            id="proper and improper rotation",
+            id="proper-and-improper-rotation",
         ),
-        pytest.param(NON_ORTHOGONAL_MATRIX, np.False_, id="non-orthogonal matrix"),
+        pytest.param(NON_ORTHOGONAL_MATRIX, np.False_, id="non-orthogonal-matrix"),
         pytest.param(
             np.stack((ROTATION_MATRIX, NON_ORTHOGONAL_MATRIX)),
             (np.True_, np.False_),
-            id="rotation and non-orthogonal matrix",
+            id="rotation-and-non-orthogonal-matrix",
         ),
     ],
 )
@@ -102,8 +102,8 @@ def test_is_rotation_or_reflection(matrix, expectation):
 @pytest.mark.parametrize(
     "atol,expectation",
     [
-        pytest.param(None, (np.True_, np.False_), id="default atol"),
-        pytest.param(1, (np.True_, np.True_), id="very large atol"),
+        pytest.param(None, (np.True_, np.False_), id="default-atol"),
+        pytest.param(1, (np.True_, np.True_), id="very-large-atol"),
     ],
 )
 def test_is_rotation_or_reflection_atol(atol, expectation):

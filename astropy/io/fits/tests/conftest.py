@@ -13,7 +13,7 @@ from astropy.io import fits
 
 
 @pytest.fixture(
-    params=[False, "str", "pathlib"], ids=["", "home_is_data", "home_is_data, pathlib"]
+    params=[False, "str", "pathlib"], ids=["", "home_is_data", "home_is_data-pathlib"]
 )
 def home_is_data(request, monkeypatch):
     """
@@ -33,7 +33,7 @@ def home_is_data(request, monkeypatch):
 
 
 @pytest.fixture(
-    params=[False, "str", "pathlib"], ids=["", "home_is_data", "home_is_data, pathlib"]
+    params=[False, "str", "pathlib"], ids=["", "home_is_data", "home_is_data-pathlib"]
 )
 def home_is_temp(request, monkeypatch):
     """
