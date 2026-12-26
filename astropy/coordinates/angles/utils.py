@@ -143,7 +143,13 @@ def offset_by(lon, lat, posang, distance):
     small_sin_c = sin_c < 1e-12
     if small_sin_c.any():
         # For south pole (cos_c = -1), A = posang; for North pole, A=180 deg - posang
-        A_pole = (90 * u.deg + cos_c * (90 * u.deg - Angle(posang, u.radian))).to(u.rad)
+        # When sin(distance) < 0 (e.g. 180 deg < distance < 360 deg or negative distance),
+        # the path crosses the pole onto the opposite meridian (+180 deg).
+        A_pole = (
+            90 * u.deg
+            + cos_c * (90 * u.deg - Angle(posang, u.radian))
+            + (sin_a < 0) * (180 * u.deg)
+        ).to(u.rad)
         if A.shape:
             # broadcast to ensure the shape is like that of A, which is also
             # affected by the (possible) shapes of lat, posang, and distance.

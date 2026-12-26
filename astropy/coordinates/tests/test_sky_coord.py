@@ -1150,6 +1150,31 @@ def test_directional_offset_by():
     assert 59.9 < sc2.dec.degree < 60.0
 
 
+@pytest.mark.parametrize("pole_lat", [90 * u.deg, -90 * u.deg])
+@pytest.mark.parametrize(
+    "sep, equiv_sep",
+    [
+        (270 * u.deg, 90 * u.deg),
+        (-90 * u.deg, 90 * u.deg),
+    ],
+)
+def test_directional_offset_by_pole_negative_sin_distance(pole_lat, sep, equiv_sep):
+    # Regression test for #21063: crossing a pole with sin(distance) < 0 must
+    # land on the same meridian as going in the opposite bearing by |equiv_sep|.
+    start = SkyCoord(37 * u.deg, pole_lat)
+    actual = start.directional_offset_by(45 * u.deg, sep)
+    expected = start.directional_offset_by(225 * u.deg, equiv_sep)
+    assert actual.separation(expected).arcsec < 1e-9
+
+
+def test_directional_offset_by_pole_mixed_array_negative_sin_distance():
+    # Exercises the array branch (A.shape truthy) with both polar and non-polar starts.
+    start = SkyCoord([37, 37, 10] * u.deg, [90, -90, 45] * u.deg)
+    actual = start.directional_offset_by(45 * u.deg, 270 * u.deg)
+    expected = start.directional_offset_by(225 * u.deg, 90 * u.deg)
+    assert np.all(actual.separation(expected).arcsec < 1e-9)
+
+
 def test_table_to_coord():
     """
     Checks "end-to-end" use of `Table` with `SkyCoord` - the `Quantity`
