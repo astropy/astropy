@@ -1039,3 +1039,65 @@ def test_scatter_coord_frame_class():
     fig = Figure()
     ax = fig.add_subplot(projection=CelestialLowLevelWCS({"frame": ICRS}))
     ax.scatter_coord(SkyCoord(1 * u.deg, 2 * u.deg, frame="galactic"))
+
+
+class AltAzLowLevelWCS(BaseLowLevelWCS):
+    def __init__(self, physical_types):
+        self._physical_types = physical_types
+
+    @property
+    def pixel_n_dim(self):
+        return 2
+
+    @property
+    def world_n_dim(self):
+        return 2
+
+    @property
+    def world_axis_physical_types(self):
+        return self._physical_types
+
+    @property
+    def world_axis_units(self):
+        return ["deg", "deg"]
+
+    @property
+    def world_axis_names(self):
+        return ["AZ", "ALT"]
+
+    @property
+    def world_axis_object_components(self):
+        return [("az", 0, "value"), ("alt", 0, "value")]
+
+    @property
+    def world_axis_object_classes(self):
+        return {"az": (u.Quantity, (), {}), "alt": (u.Quantity, (), {})}
+
+    def pixel_to_world_values(self, *pixel_arrays):
+        return pixel_arrays
+
+    def world_to_pixel_values(self, *world_arrays):
+        return world_arrays
+
+
+@pytest.mark.parametrize(
+    "physical_types",
+    [
+        ("pos.az.azi", "pos.az.alt"),
+        ("pos.az", "pos.alt"),
+    ],
+)
+def test_altaz_ucd_coord_types(physical_types):
+    # Regression test for #21133: azimuth should be longitude and altitude latitude.
+    _, coord_meta = transform_coord_meta_from_wcs(
+        AltAzLowLevelWCS(physical_types), RectangularFrame
+    )
+    assert coord_meta["type"] == ["longitude", "latitude"]
+
+
+def test_get_coord_meta_altaz():
+    from astropy.visualization.wcsaxes.utils import get_coord_meta
+
+    coord_meta = get_coord_meta("altaz")
+    assert coord_meta["name"] == ["az", "alt"]
+    assert coord_meta["type"] == ("longitude", "latitude")

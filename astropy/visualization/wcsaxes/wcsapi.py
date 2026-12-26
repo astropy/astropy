@@ -32,8 +32,9 @@ UCD_COORD_META_MAPPING = {
     "lat": {"coord_type": "latitude"},
     "ra": {"coord_type": "longitude"},
     "dec": {"coord_type": "latitude"},
-    "alt": {"coord_type": "longitude"},
-    "az": {"coord_type": "latitude"},
+    "alt": {"coord_type": "latitude"},
+    "az": {"coord_type": "longitude"},
+    "azi": {"coord_type": "longitude"},
     "long": {"coord_type": "longitude"},
 }
 
