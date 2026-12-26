@@ -4,7 +4,7 @@
 from numpy.testing import assert_almost_equal
 
 from astropy import units as u
-from astropy.coordinates import Angle, Galactic, HADec
+from astropy.coordinates import AltAz, Angle, Galactic, HADec
 from astropy.tests.helper import (
     assert_quantity_allclose as assert_almost_equal_quantity,
 )
@@ -86,3 +86,9 @@ def test_get_coord_meta():
     assert hadec_meta["wrap"] == (Angle(180 * u.deg), None)
     assert hadec_meta["unit"] == (u.deg, u.deg)
     assert hadec_meta["format_unit"] == (u.hourangle, u.deg)
+
+    altaz_meta = get_coord_meta(AltAz)
+    assert altaz_meta["name"] == ["az", "alt"]
+    assert altaz_meta["type"] == ("longitude", "latitude")
+    assert altaz_meta["wrap"] == (Angle(360 * u.deg), None)
+    assert altaz_meta["unit"] == (u.deg, u.deg)
