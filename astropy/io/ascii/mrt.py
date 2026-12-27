@@ -56,7 +56,7 @@ class MrtSplitter(fixedwidth.FixedWidthSplitter):
 
     def join(self, vals, widths):
         vals = [val + " " * (width - len(val)) for val, width in zip(vals, widths)]
-        return self.delimiter.join(vals)
+        return "".join(val + delim for val, delim in zip(vals, self.delimiters))
 
 
 class MrtHeader(cds.CdsHeader):
@@ -245,7 +245,8 @@ class MrtHeader(cds.CdsHeader):
         # Set default width of the Bytes count column of the Byte-By-Byte table.
         # This ``byte_count_width`` value helps align byte counts with respect
         # to the hyphen using a format string.
-        byte_count_width = len(str(sum(widths) + len(self.cols) - 1))
+        n_delimiters = sum(col.info.name != "DE-" for col in self.cols[:-1])
+        byte_count_width = len(str(sum(widths) + n_delimiters))
 
         # Format string for Start Byte and End Byte
         singlebfmt = "{:" + str(byte_count_width) + "d}"
@@ -358,20 +359,6 @@ class MrtHeader(cds.CdsHeader):
             max_label_width = max(len(col.name), max_label_width)
             max_descrip_size = max(len(description), max_descrip_size)
 
-            # Add a row for the Sign of Declination in the bbb table
-            if col.name == "DEd":
-                bbb.add_row(
-                    [
-                        singlebfmt.format(startb),
-                        "A1",
-                        "---",
-                        "DE-",
-                        "Sign of Declination",
-                    ]
-                )
-                col.fortran_format = "I2"
-                startb += 1
-
             # Add Byte-By-Byte row to bbb table
             bbb.add_row(
                 [
@@ -384,7 +371,8 @@ class MrtHeader(cds.CdsHeader):
                     description,
                 ]
             )
-            startb = endb + 2
+            # No space delimiter between sign of declination and degrees.
+            startb = endb + (1 if col.name == "DE-" else 2)
 
         # Properly format bbb columns
         bbblines = StringIO()
@@ -446,7 +434,7 @@ class MrtHeader(cds.CdsHeader):
             "heliographic": ("HLAT", "HLON", "lat", "lon"),  # '_carrington|stonyhurst'
             "helioprojective": ("HPLT", "HPLN", "Ty", "Tx"),
         }
-        eqtnames = ["RAh", "RAm", "RAs", "DEd", "DEm", "DEs"]
+        eqtnames = ["RAh", "RAm", "RAs", "DE-", "DEd", "DEm", "DEs"]
 
         # list to store indices of columns that are modified.
         to_pop = []
@@ -478,22 +466,36 @@ class MrtHeader(cds.CdsHeader):
                 # minute/arcminute, second/arcsecond columns.
                 if (
                     "ra" in col.representation_component_names.keys()
-                    and len(set(eqtnames) - set(self.colnames)) == 6
+                    and len(set(eqtnames) - set(self.colnames)) == 7
                 ):
-                    ra_c, dec_c = col.ra.hms, col.dec.dms
+                    # The sign of declination is a separate column taken from the
+                    # declination itself, and the degree, arcmin and arcsec columns
+                    # are all unsigned. The sign cannot be carried by the integer
+                    # degrees since that is 0 for -1 deg < Dec < 0 deg.
+                    ra_c, dec_c = col.ra.hms, np.abs(col.dec).dms
                     coords = [
                         ra_c.h.round().astype("i1"),
                         ra_c.m.round().astype("i1"),
                         ra_c.s,
+                        np.where(col.dec < 0, "-", "+"),
                         dec_c.d.round().astype("i1"),
                         dec_c.m.round().astype("i1"),
                         dec_c.s,
                     ]
-                    coord_units = [u.h, u.min, u.second, u.deg, u.arcmin, u.arcsec]
+                    coord_units = [
+                        u.h,
+                        u.min,
+                        u.second,
+                        None,
+                        u.deg,
+                        u.arcmin,
+                        u.arcsec,
+                    ]
                     coord_descrip = [
                         "Right Ascension (hour)",
                         "Right Ascension (minute)",
                         "Right Ascension (second)",
+                        "Sign of Declination",
                         "Declination (degree)",
                         "Declination (arcmin)",
                         "Declination (arcsec)",
@@ -501,32 +503,21 @@ class MrtHeader(cds.CdsHeader):
                     for coord, name, coord_unit, descrip in zip(
                         coords, eqtnames, coord_units, coord_descrip
                     ):
-                        # Have Sign of Declination only in the DEd column.
-                        if name in ["DEm", "DEs"]:
-                            coord_col = Column(
-                                list(np.abs(coord)),
-                                name=name,
-                                unit=coord_unit,
-                                description=descrip,
-                            )
-                        else:
-                            coord_col = Column(
-                                list(coord),
-                                name=name,
-                                unit=coord_unit,
-                                description=descrip,
-                            )
+                        coord_col = Column(
+                            list(coord),
+                            name=name,
+                            unit=coord_unit,
+                            description=descrip,
+                        )
                         # Set default number of digits after decimal point for the
-                        # second values, and deg-min to (signed) 2-digit zero-padded integer.
+                        # second values, and deg-min to 2-digit zero-padded integer.
                         if name == "RAs":
                             coord_col.format = "013.10f"
                         elif name == "DEs":
                             coord_col.format = "012.9f"
                         elif name == "RAh":
                             coord_col.format = "2d"
-                        elif name == "DEd":
-                            coord_col.format = "+03d"
-                        elif name.startswith(("RA", "DE")):
+                        elif name != "DE-":
                             coord_col.format = "02d"
                         self.cols.append(coord_col)
                     to_pop.append(i)  # Delete original ``SkyCoord`` column.
@@ -629,7 +620,11 @@ class MrtData(cds.CdsData):
     splitter_class = MrtSplitter
 
     def write(self, lines):
-        self.splitter.delimiter = " "
+        # Space after each column except the last one and the sign of declination,
+        # which is directly followed by the degrees (e.g. ``-00``).
+        self.splitter.delimiters = [
+            "" if col.info.name == "DE-" else " " for col in self.cols[:-1]
+        ] + [""]
         fixedwidth.FixedWidthData.write(self, lines)
 
 
