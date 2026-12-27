@@ -500,9 +500,9 @@ class TimeFormat:
             These are copies of the originals.
         """
         if val2 is None:
-            val, mask = np.broadcast_arrays(val, mask)
+            val, mask = np.broadcast_arrays(val, mask, subok=True)
         else:
-            val, val2, mask = np.broadcast_arrays(val, val2, mask)
+            val, val2, mask = np.broadcast_arrays(val, val2, mask, subok=True)
             val2 = val2.copy()
             val2[mask] = np.zeros_like(val2, shape=())
 
@@ -519,6 +519,8 @@ class TimeFormat:
             val = val.astype(f"{val_kind}{new_width}")  # Makes copy.
         else:
             val = val.copy()
+        if isinstance(val, u.Quantity):
+            fill_value = fill_value * getattr(cls, "unit", 1.0) * u.day
         val[mask] = fill_value
         return val, val2
 
