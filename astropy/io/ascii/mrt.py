@@ -238,8 +238,6 @@ class MrtHeader(cds.CdsHeader):
 
         for i, col in enumerate(self.cols):
             col.width = max(len(vals[i]) for vals in vals_list)
-            if self.start_line is not None:
-                col.width = max(col.width, len(col.info.name))
         widths = [col.width for col in self.cols]
 
         startb = 1  # Byte count starts at 1.
