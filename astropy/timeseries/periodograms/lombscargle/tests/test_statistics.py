@@ -6,6 +6,7 @@ import astropy.units as u
 from astropy.timeseries.periodograms.lombscargle import LombScargle
 from astropy.timeseries.periodograms.lombscargle._statistics import (
     METHODS,
+    _weighted_var,
     fap_single,
     inv_fap_single,
 )
@@ -205,3 +206,22 @@ def test_false_alarm_equivalence(method, normalization, use_errs, units):
     )
 
     assert_allclose(fap, fap_std, rtol=0.1)
+
+
+@pytest.mark.skipif(not HAS_SCIPY, reason="SciPy required")
+def test_weighted_var_offset_invariance():
+    t_rel = np.linspace(0.0, 0.04, 200)
+    t_bjd = 2460000.0 + t_rel
+    y = np.sin(2.0 * np.pi * t_rel / 0.01)
+
+    v_ref = np.var(t_rel)
+    assert_allclose(_weighted_var(t_bjd, None), v_ref, rtol=1e-6)
+
+    fap_ref = LombScargle(t_rel, y).false_alarm_probability(
+        0.9, maximum_frequency=200.0, method="baluev"
+    )
+    fap_bjd = LombScargle(t_bjd, y).false_alarm_probability(
+        0.9, maximum_frequency=200.0, method="baluev"
+    )
+    assert np.isfinite(fap_bjd)
+    assert_allclose(fap_bjd, fap_ref, rtol=1e-4)

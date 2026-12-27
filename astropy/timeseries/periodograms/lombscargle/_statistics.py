@@ -28,7 +28,8 @@ def _weighted_mean(val, dy):
 
 
 def _weighted_var(val, dy):
-    return _weighted_mean(val**2, dy) - _weighted_mean(val, dy) ** 2
+    mean = _weighted_mean(val, dy)
+    return _weighted_mean((val - mean) ** 2, dy)
 
 
 def _gamma(N):
