@@ -1,0 +1,5 @@
+Fixed writing a ``SkyCoord`` column to an MRT table, where declinations between
+-1 and 0 degrees were written with a ``+`` sign, i.e. as positive declinations.
+Also fixed writing a table that has separate ``DE-`` and ``DEd`` columns, such
+as one read from an MRT file, which wrote the sign of declination twice in the
+Byte-By-Byte description and gave wrong values when read back.
