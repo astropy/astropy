@@ -36,6 +36,7 @@ from astropy.coordinates import (
     SphericalRepresentation,
     UnitSphericalRepresentation,
     frame_transform_graph,
+    offset_by,
 )
 from astropy.coordinates.representation import (
     DUPLICATE_REPRESENTATIONS,
@@ -2426,3 +2427,49 @@ def test_subclass_property_exception_error():
     with pytest.raises(AttributeError, match="random_attr"):
         # Before this matched "prop" rather than "random_attr"
         c.prop
+
+
+@pytest.mark.parametrize(
+    ("lon", "lat", "posang", "distance", "expected_shape"),
+    [
+        ([0, 10], 0, 0, 15, (2,)),
+        (0, [30, 45, 60], 0, 15, (3,)),
+        (0, 30, [0, 90, 180, 270], 15, (4,)),
+        (0, 30, 0, [5, 10, 15, 20], (4,)),
+        ([[0], [10], [20]], 30, 0, [1, 2, 3, 4, 5], (3, 5)),
+        (10, 30, 45, 5, ()),
+    ],
+)
+def test_offset_by_broadcast_shapes(lon, lat, posang, distance, expected_shape):
+    # Regression test for gh-21078: the latitude was not broadcast to the
+    # shape of the longitude.
+    args = [np.asarray(v, dtype=float) * u.deg for v in (lon, lat, posang, distance)]
+    outlon, outlat = offset_by(*args)
+    assert outlon.shape == expected_shape
+    assert outlat.shape == expected_shape
+
+
+def test_offset_by_float_lon():
+    outlon, outlat = offset_by(0.3, 30 * u.deg, 0 * u.deg, 15 * u.deg)
+    assert outlon.shape == outlat.shape == ()
+
+
+def test_offset_by_from_pole():
+    outlon, outlat = offset_by([0, 90] * u.deg, 90 * u.deg, 45 * u.deg, 10 * u.deg)
+    assert outlon.shape == outlat.shape == (2,)
+    assert_allclose(outlat, 80 * u.deg)
+
+
+@pytest.mark.parametrize(("lon_deg", "lat_deg"), [([0, 90], 30), (0, [-45, 45])])
+def test_offset_by_broadcast_values(lon_deg, lat_deg):
+    # Each element of a broadcast result must equal the scalar calculation.
+    lon_val, lat_val = np.broadcast_arrays(
+        np.asarray(lon_deg, dtype=float), np.asarray(lat_deg, dtype=float)
+    )
+    outlon, outlat = offset_by(lon_val * u.deg, lat_val * u.deg, 45 * u.deg, 10 * u.deg)
+    ref = [
+        offset_by(lo * u.deg, la * u.deg, 45 * u.deg, 10 * u.deg)
+        for lo, la in zip(lon_val.ravel(), lat_val.ravel(), strict=True)
+    ]
+    assert_allclose(outlon.ravel(), [r[0] for r in ref])
+    assert_allclose(outlat.ravel(), [r[1] for r in ref])
