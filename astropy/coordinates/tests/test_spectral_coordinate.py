@@ -1128,5 +1128,85 @@ def test_spectralcoord_with_spectral_equivalency():
         assert_quantity_allclose(sc.to_rest(), 250.835306 * u.MHz)
 
 
+def test_with_observer_stationary_relative_to_self():
+    # Regression test for #17506: matching a SpectralCoord to its own observer
+    # (or a colocated frame with equivalent attributes) must preserve both the
+    # spectral values and observer coordinates/velocities without roundtrip drift.
+    now = time.Time("2024-12-05T14:23:09")
+    alma = EarthLocation.from_geodetic(
+        lon=-67.755 * u.deg, lat=-23.029 * u.deg, height=5058 * u.m
+    )
+    target = SkyCoord(
+        "5h35m14.16s",
+        "-5d22m21.5s",
+        radial_velocity=9.0 * u.km / u.s,
+        pm_ra_cosdec=0.0 * u.mas / u.yr,
+        pm_dec=0.0 * u.mas / u.yr,
+        distance=1.0 * u.Mpc,
+        location=alma,
+        obstime=now,
+        frame="lsrk",
+    )
+
+    for frame_obs in (
+        alma.get_itrs(obstime=now),
+        alma.get_gcrs(obstime=now),
+        Galactic(
+            1 * u.kpc,
+            2 * u.kpc,
+            3 * u.kpc,
+            10 * u.km / u.s,
+            20 * u.km / u.s,
+            30 * u.km / u.s,
+            representation_type="cartesian",
+            differential_type="cartesian",
+        ),
+    ):
+        with (
+            nullcontext()
+            if "s" in frame_obs.data.differentials
+            else pytest.warns(NoVelocityWarning)
+        ):
+            s1 = SpectralCoord(
+                np.arange(1, 17) * u.GHz,
+                observer=frame_obs,
+                target=target,
+                doppler_convention="radio",
+                doppler_rest=10 * u.GHz,
+            )
+        s2 = s1.with_observer_stationary_relative_to(s1.observer)
+        assert np.all(s2 == s1)
+        assert s2.observer == s1.observer
+
+    # Velocity-unit SpectralCoord must also roundtrip exactly when delta_v == 0.
+    sv1 = SpectralCoord(
+        [10.0, 20.0] * u.km / u.s,
+        observer=alma.get_itrs(obstime=now).realize_frame(
+            alma.get_itrs(obstime=now).cartesian.with_differentials(
+                CartesianDifferential([0, 0, 0] * u.km / u.s)
+            )
+        ),
+        target=target,
+        doppler_convention="radio",
+        doppler_rest=1420 * u.MHz,
+    )
+    sv2 = sv1.with_observer_stationary_relative_to(sv1.observer)
+    assert np.all(sv2.quantity == sv1.quantity)
+    assert sv2.observer == sv1.observer
+
+    # Passing the same EarthLocation ITRS frame without explicit velocities
+    # (defaulting to zero differential) must also be exact.
+    with pytest.warns(NoVelocityWarning):
+        s_alma = SpectralCoord([100, 200] * u.Hz, observer=alma.get_itrs(obstime=now), target=target)
+    s_alma_same = s_alma.with_observer_stationary_relative_to(alma.get_itrs(obstime=now))
+    assert np.all(s_alma_same == s_alma)
+    assert s_alma_same.observer == s_alma.observer
+
+    # Distinct positions in a rotating frame (ITRS) must still account for omega x r.
+    other_site = _GREENWICH.get_itrs(obstime=now)
+    s_other = s_alma.with_observer_stationary_relative_to(other_site)
+    assert not np.all(s_other.observer.velocity.d_xyz == 0 * u.km / u.s)
+
+
 # TODO: add test when target is not ICRS
 # TODO: add test when SpectralCoord is in velocity to start with

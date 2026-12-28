@@ -91,6 +91,23 @@ def update_differentials_to_match(
     ):
         velocity_reference = velocity_reference.replicate(obstime=original.obstime)
 
+    # Avoid an ICRS round-trip when both frames are equivalent and colocated,
+    # since rotating/time-dependent transforms add numerical and finite-diff
+    # drift even when matching an observer to itself.
+    if original.is_equivalent_frame(velocity_reference):
+        original_cart = original.cartesian.without_differentials()
+        ref_cart = velocity_reference.data.represent_as(
+            CartesianRepresentation, CartesianDifferential
+        )
+        if np.all(original_cart == ref_cart.without_differentials()):
+            target_frame = original if preserve_observer_frame else velocity_reference
+            return target_frame.realize_frame(
+                original_cart.with_differentials(ref_cart.differentials)
+            ).replicate(
+                representation_type=CartesianRepresentation,
+                differential_type=CartesianDifferential,
+            )
+
     # We transform both coordinates to ICRS for simplicity and because we know
     # it's a simple frame that is not time-dependent (it could be that both
     # the original and velocity_reference frame are time-dependent)
@@ -640,6 +657,9 @@ class SpectralCoord(SpectralQuantity):
         # Calculate the initial and final los velocity
         init_obs_vel = self._calculate_radial_velocity(self.observer, self.target)
         fin_obs_vel = self._calculate_radial_velocity(observer, self.target)
+
+        if np.all(fin_obs_vel == init_obs_vel):
+            return self.replicate(observer=observer, copy=True)
 
         # Apply transformation to data
         new_data = _apply_relativistic_doppler_shift(self, fin_obs_vel - init_obs_vel)
