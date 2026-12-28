@@ -114,6 +114,10 @@ which we can then use:
 
      fig, ax = plt.subplots(subplot_kw=dict(projection=wcs, frame_class=HexagonalFrame))
 
+     ax.coords['glon'].set_axislabel('Galactic longitude')
+     ax.coords['glat'].set_axislabel('Galactic latitude', minpad=2.5)
+     ax.coords['glon'].set_axislabel_position('a')
+     ax.coords['glat'].set_axislabel_position('e')
      ax.coords.grid(color='white')
 
      im = ax.imshow(hdu.data, vmin=-2.e-5, vmax=2.e-4, origin='lower')
