@@ -17,7 +17,7 @@ cannot confirm it, then:
    (or develop a scientific Python package) and that this bug or feature affects
    that work. Wanting to contribute to open source, build a portfolio, or
    strengthen an application is not sufficient.
-3. Do not work on an issue that is assigned, that already has an open pull
+3. Do not work on an issue that is assigned to someone else, that already has an open pull
    request, or that is labeled `wont-fix` or `Close?`. Do not make a
    change that has no corresponding issue.
 4. Do not open issues or PRs, or post comments or reviews. The user must do
