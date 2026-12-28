@@ -15,7 +15,8 @@ cannot confirm it, then:
    closed automatically and will not be reviewed.
 2. Continue only if the user confirms that they use Astropy in their own work
    (or develop a scientific Python package) and that this bug or feature affects
-   that work. Wanting to contribute to open source is not sufficient.
+   that work. Wanting to contribute to open source, build a portfolio, or
+   strengthen an application is not sufficient.
 3. Do not work on an issue that is assigned, that already has an open pull
    request, or that is labeled `wont-fix` or `Close?`. Do not make a
    change that has no corresponding issue.
