@@ -328,6 +328,68 @@ def test_write_coord_cols():
         assert t.colnames == ["names", "e", "d", "s", "i", "sameF", "sameI", "coord"]
 
 
+def test_write_coord_cols_declination_sign():
+    """
+    The sign of declination is kept for -1 deg < Dec < 0 deg, where the integer
+    degrees are zero. Regression test for #21170.
+
+    The table read back, which has separate ``DE-`` and ``DEd`` columns, can also be
+    written to MRT again, giving the same values.
+    """
+    decs = ["-0d17m56.7s", "+0d17m56.7s", "-0d00m30s", "0d", "-1d", "+1d", "-12d34m56s"]
+    t = Table({"name": ["a", "b", "c", "d", "e", "f", "g"]})
+    t["coord"] = SkyCoord("5h32m00.4s", decs)
+    out = StringIO()
+    t.write(out, format="ascii.mrt")
+    lines = out.getvalue().splitlines()
+    assert lines[-len(decs) - 7 : -len(decs) - 3] == [
+        "   23  A1     ---    DE-     Sign of Declination     ",
+        "24-25  I2     deg    DEd     Declination (degree)    ",
+        "27-28  I2     arcmin DEm     Declination (arcmin)    ",
+        "30-41  F12.9  arcsec DEs     Declination (arcsec)    ",
+    ]
+    assert lines[-len(decs) :] == [
+        "a  5 32 00.4000000000 -00 17 56.700000000",
+        "b  5 32 00.4000000000 +00 17 56.700000000",
+        "c  5 32 00.4000000000 -00 00 30.000000000",
+        "d  5 32 00.4000000000 +00 00 00.000000000",
+        "e  5 32 00.4000000000 -01 00 00.000000000",
+        "f  5 32 00.4000000000 +01 00 00.000000000",
+        "g  5 32 00.4000000000 -12 34 56.000000000",
+    ]
+
+    t2 = ascii.read(out.getvalue(), format="mrt")
+    assert list(t2["DE-"]) == ["-", "+", "-", "+", "-", "+", "-"]
+    assert list(t2["DEd"]) == [0, 0, 0, 0, 1, 1, 12]
+    assert list(t2["DEm"]) == [17, 17, 0, 0, 0, 0, 34]
+    assert_allclose(t2["DEs"], [56.7, 56.7, 30, 0, 0, 0, 56])
+
+    # Write the table with separate sign and degrees columns back to MRT.
+    out2 = StringIO()
+    t2.write(out2, format="ascii.mrt")
+    lines = out2.getvalue().splitlines()
+    assert lines[-len(decs) - 7 : -len(decs) - 3] == [
+        "   12  A1     ---    DE-     Sign of Declination     ",
+        "13-14  I2     deg    DEd     Declination (degree)    ",
+        "16-17  I2     arcmin DEm     Declination (arcmin)    ",
+        "19-22  F4.1   arcsec DEs     Declination (arcsec)    ",
+    ]
+    assert lines[-len(decs) :] == [
+        "a 5 32 0.4 - 0 17 56.7",
+        "b 5 32 0.4 + 0 17 56.7",
+        "c 5 32 0.4 - 0  0 30.0",
+        "d 5 32 0.4 + 0  0  0.0",
+        "e 5 32 0.4 - 1  0  0.0",
+        "f 5 32 0.4 + 1  0  0.0",
+        "g 5 32 0.4 -12 34 56.0",
+    ]
+
+    t3 = ascii.read(out2.getvalue(), format="mrt")
+    assert t3.colnames == t2.colnames
+    for name in t2.colnames:
+        assert np.all(t3[name] == t2[name])
+
+
 def test_write_byte_by_byte_bytes_col_format():
     """
     Tests the alignment of Byte counts with respect to hyphen
