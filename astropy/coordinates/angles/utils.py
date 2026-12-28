@@ -144,6 +144,9 @@ def offset_by(lon, lat, posang, distance):
     if small_sin_c.any():
         # For south pole (cos_c = -1), A = posang; for North pole, A=180 deg - posang
         A_pole = (90 * u.deg + cos_c * (90 * u.deg - Angle(posang, u.radian))).to(u.rad)
+        # For offsets with a negative sine, the great-circle direction
+        # crosses the pole convention onto the opposite meridian.
+        A_pole = A_pole + np.where(sin_a < 0, np.pi, 0) * u.rad
         if A.shape:
             # broadcast to ensure the shape is like that of A, which is also
             # affected by the (possible) shapes of lat, posang, and distance.

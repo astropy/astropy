@@ -1150,6 +1150,32 @@ def test_directional_offset_by():
     assert 59.9 < sc2.dec.degree < 60.0
 
 
+
+@pytest.mark.parametrize("latitude", [-90, 90])
+def test_directional_offset_by_large_separation_from_pole(latitude):
+    """Regression test for #21063: large offsets from either pole."""
+    start = SkyCoord(37 * u.deg, latitude * u.deg)
+
+    actual = start.directional_offset_by(45 * u.deg, 270 * u.deg)
+    expected = start.directional_offset_by(225 * u.deg, 90 * u.deg)
+
+    assert actual.separation(expected) < 1e-10 * u.deg
+
+
+
+@pytest.mark.parametrize("latitude", [-90, 90])
+def test_directional_offset_by_large_separation_from_pole_array(latitude):
+    """Regression test for #21063 with array-valued offsets."""
+    start = SkyCoord(37 * u.deg, latitude * u.deg)
+
+    actual = start.directional_offset_by(
+        [45, 225] * u.deg,
+        [270, 90] * u.deg,
+    )
+
+    assert actual[0].separation(actual[1]) < 1e-10 * u.deg
+
+
 def test_table_to_coord():
     """
     Checks "end-to-end" use of `Table` with `SkyCoord` - the `Quantity`
