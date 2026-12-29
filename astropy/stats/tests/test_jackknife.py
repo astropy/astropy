@@ -6,6 +6,7 @@ from numpy.testing import assert_allclose, assert_equal
 
 from astropy.stats.jackknife import jackknife_resampling, jackknife_stats
 from astropy.utils.compat.optional_deps import HAS_SCIPY
+from astropy.utils.masked import Masked
 
 
 def test_jackknife_resampling():
@@ -60,3 +61,86 @@ def test_jackknife_stats_conf_interval():
 def test_jackknife_stats_exceptions():
     with pytest.raises(ValueError):
         jackknife_stats(np.arange(2), np.mean, confidence_level=42)
+
+
+def test_jackknife_resampling_masked_array():
+    data = np.ma.array([1, 2, 3, 4, 999], mask=[0, 0, 0, 0, 1])
+    expected = jackknife_resampling(np.array([1, 2, 3, 4]))
+    assert_equal(expected, jackknife_resampling(data))
+
+
+def test_jackknife_resampling_masked_array_no_masked_entries():
+    data = np.ma.array([1, 2, 3])
+    expected = jackknife_resampling(np.array([1, 2, 3]))
+    assert_equal(expected, jackknife_resampling(data))
+
+
+@pytest.mark.skipif(not HAS_SCIPY, reason="requires scipy")
+def test_jackknife_stats_masked_array():
+    data = np.ma.array([1.0, 2.0, 3.0, 4.0, 1000.0], mask=[0, 0, 0, 0, 1])
+    est, bias, se, ci = jackknife_stats(data, np.mean)
+    expected_est, expected_bias, expected_se, expected_ci = jackknife_stats(
+        data.compressed(), np.mean
+    )
+    assert_allclose(est, expected_est)
+    assert_allclose(bias, expected_bias)
+    assert_allclose(se, expected_se)
+    assert_allclose(ci, expected_ci)
+
+
+@pytest.mark.skipif(not HAS_SCIPY, reason="requires scipy")
+def test_jackknife_stats_masked_first_and_last():
+    for data in (
+        np.ma.array([1000.0, 1.0, 2.0, 3.0], mask=[1, 0, 0, 0]),
+        np.ma.array([1.0, 2.0, 3.0, 1000.0], mask=[0, 0, 0, 1]),
+    ):
+        est, bias, se, ci = jackknife_stats(data, np.std)
+        expected = jackknife_stats(data.compressed(), np.std, 0.95)
+        for res, exp in zip((est, bias, se, ci), expected):
+            assert_allclose(res, exp)
+
+
+@pytest.mark.skipif(not HAS_SCIPY, reason="requires scipy")
+def test_jackknife_stats_masked_multiple_entries():
+    data = np.ma.array([1.0, 500.0, 2.0, 3.0, 900.0, 4.0], mask=[0, 1, 0, 0, 1, 0])
+    expected = jackknife_stats(data.compressed(), np.mean, 0.95)
+    result = jackknife_stats(data, np.mean)
+    for res, exp in zip(result, expected):
+        assert_allclose(res, exp)
+
+
+@pytest.mark.skipif(not HAS_SCIPY, reason="requires scipy")
+def test_jackknife_stats_masked_vector_statistic():
+    data = np.ma.array([1.0, 2.0, 3.0, 4.0, 1000.0], mask=[0, 0, 0, 0, 1])
+
+    def mean_and_std(x):
+        return np.array([np.mean(x), np.std(x)])
+
+    result = jackknife_stats(data, mean_and_std)
+    expected = jackknife_stats(data.compressed(), mean_and_std)
+    for res, exp in zip(result, expected):
+        assert_allclose(res, exp)
+
+
+def test_jackknife_masked_all_masked_raises():
+    data = np.ma.array([1.0, 2.0], mask=[1, 1])
+    with pytest.raises(ValueError, match="data must contain at least one measurement"):
+        jackknife_resampling(data)
+    with pytest.raises(ValueError, match="data must contain at least one measurement"):
+        jackknife_stats(data, np.mean)
+
+
+def test_jackknife_resampling_astropy_masked():
+    data = Masked(np.array([1.0, 2.0, 3.0, 4.0, 999.0]), mask=[0, 0, 0, 0, 1])
+    expected = jackknife_resampling(np.array([1.0, 2.0, 3.0, 4.0]))
+    assert_equal(expected, jackknife_resampling(data))
+
+
+@pytest.mark.skipif(not HAS_SCIPY, reason="requires scipy")
+def test_jackknife_stats_astropy_masked():
+    values = np.array([1.0, 2.0, 3.0, 4.0, 1000.0])
+    data = Masked(values, mask=[0, 0, 0, 0, 1])
+    result = jackknife_stats(data, np.mean)
+    expected = jackknife_stats(values[:4], np.mean)
+    for res, exp in zip(result, expected):
+        assert_allclose(res, exp)

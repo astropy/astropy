@@ -1,0 +1,4 @@
+Fix ``jackknife_resampling`` and ``jackknife_stats`` to drop masked
+values instead of silently leaking them into the resamples, for both
+``numpy.ma.MaskedArray`` and `~astropy.utils.masked.Masked` input.
+[#20579]
