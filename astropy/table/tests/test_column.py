@@ -16,6 +16,11 @@ from astropy.tests.helper import assert_follows_unicode_guidelines
 from astropy.utils.metadata.tests.test_metadata import MetaBaseTest
 
 
+def safe_test_id(obj: object) -> str:
+    """Replace characters not supported by pytest's -k command line selection"""
+    return str(obj).replace(" ", "_")
+
+
 class TestColumn:
     def test_subclass(self, Column):
         c = Column(name="a")

@@ -26,7 +26,12 @@ from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 
 
-@pytest.mark.parametrize("dt", [1 * u.second, 1 * u.year], ids=str)
+def safe_test_id(obj: object) -> str:
+    """Replace characters not supported by pytest's -k command line selection"""
+    return str(obj).replace(" ", "_")
+
+
+@pytest.mark.parametrize("dt", [1 * u.second, 1 * u.year], ids=safe_test_id)
 @pytest.mark.parametrize(
     "symmetric",
     [pytest.param(True, id="symmetric_dt"), pytest.param(False, id="asymmetric_dt")],
@@ -259,7 +264,7 @@ too_distant = pytest.mark.xfail(
         pytest.param(10 * u.kpc, marks=too_distant),
         pytest.param(100 * u.kpc, marks=too_distant),
     ],
-    ids=str,
+    ids=safe_test_id,
 )
 # TODO:  make these not fail when the
 # finite-difference numerical stability
