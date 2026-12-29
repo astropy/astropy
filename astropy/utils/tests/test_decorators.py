@@ -914,11 +914,11 @@ def test_format_doc_onClass():
     "docstring, expected_exception",
     [
         # Raises an valueerror if input is empty
-        pytest.param("", ValueError, id="empty string"),
+        pytest.param("", ValueError, id="empty_string"),
         # Raises an indexerror if not given the formatted args and kwargs
-        pytest.param("yes {0} no {opt}", IndexError, id="missing args or kwargs (str)"),
+        pytest.param("yes {0} no {opt}", IndexError, id="missing_args_or_kwargs_str"),
         # Self input while the function has no docstring raises an error
-        pytest.param(lambda: None, ValueError, id="function without a docstring"),
+        pytest.param(lambda: None, ValueError, id="function_without_a_docstring"),
         # Self input while the function has no docstring raises an error
         pytest.param(None, ValueError, id="None"),
     ],
