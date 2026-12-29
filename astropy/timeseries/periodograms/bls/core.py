@@ -132,12 +132,9 @@ class BoxLeastSquares(BasePeriodogram):
             The minimum/maximum periods to search. If not provided, these will
             be computed as described in the notes below.
         minimum_n_transit : int, optional
-            If ``maximum_period`` is not provided, this is used to compute the
-            maximum period to search by asserting that any systems with at
-            least ``minimum_n_transits`` will be within the range of searched
-            periods. Note that this is not the same as requiring that
-            ``minimum_n_transits`` be required for detection. The default
-            value is ``3``.
+            Number of transits used to set the default ``maximum_period``.
+            This does not impose a minimum number of observed transits for
+            detection. The default value is ``3``.
         frequency_factor : float, optional
             A factor to control the frequency spacing as described in the
             notes below. The default value is ``1.0``.
@@ -157,19 +154,21 @@ class BoxLeastSquares(BasePeriodogram):
 
         .. code-block:: python
 
-            maximum_period = (max(t) - min(t)) / minimum_n_transits
+            maximum_period = (max(t) - min(t)) / (minimum_n_transit - 1)
 
-        ensuring that any systems with at least ``minimum_n_transits`` are
-        within the range of searched periods.
-
-        The frequency spacing is given by
+        The frequency spacing and number of trial periods are given by
 
         .. code-block:: python
 
-            df = frequency_factor * min(duration) / (max(t) - min(t))**2
+            df = frequency_factor * np.min(duration) / (max(t) - min(t))**2
+            minimum_frequency = 1.0 / maximum_period
+            maximum_frequency = 1.0 / minimum_period
+            nf = 1 + int(np.round((maximum_frequency - minimum_frequency) / df))
 
-        so the grid can be made finer by decreasing ``frequency_factor`` or
-        coarser by increasing ``frequency_factor``.
+        With the period bounds, durations and ``frequency_factor`` held fixed,
+        the grid size and memory use grow quadratically with the observation
+        baseline. Increasing ``frequency_factor`` reduces the grid size but
+        can cause narrow transits to be missed.
         """
         duration = self._validate_duration(duration)
         baseline = strip_units(self._trel.max() - self._trel.min())
@@ -212,7 +211,20 @@ class BoxLeastSquares(BasePeriodogram):
 
         # Compute the number of frequencies and the frequency grid
         nf = 1 + int(np.round((maximum_frequency - minimum_frequency) / df))
-        return 1.0 / (maximum_frequency - df * np.arange(nf)) * self._t_unit()
+
+        # Match the dtype of df * np.arange(nf). Preserve array subclasses
+        # and any wider dtype required by the subtraction.
+        dtype = np.result_type(df, np.intp)
+        if not np.isscalar(df) or np.result_type(maximum_frequency, dtype) != dtype:
+            return 1.0 / (maximum_frequency - df * np.arange(nf)) * self._t_unit()
+
+        period = np.arange(nf, dtype=dtype)
+        period *= df
+        np.subtract(maximum_frequency, period, out=period)
+        np.divide(1.0, period, out=period)
+        if has_units(self._trel):
+            return units.Quantity(period, self._trel.unit, copy=False)
+        return period
 
     def autopower(  # ruff: ignore[PLR0917]
         self,

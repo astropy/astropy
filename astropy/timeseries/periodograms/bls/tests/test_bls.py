@@ -9,6 +9,7 @@ from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time, TimeDelta
 from astropy.timeseries.periodograms.bls import BoxLeastSquares
 from astropy.timeseries.periodograms.lombscargle.core import has_units
+from astropy.utils.masked import Masked
 
 
 def assert_allclose_blsresults(blsresult, other, **kwargs):
@@ -163,6 +164,62 @@ def test_period_units(data):
     p = model.autoperiod(params["duration"], minimum_period=0.5, maximum_period=1.5)
     p2 = model.autoperiod(params["duration"], maximum_period=0.5, minimum_period=1.5)
     assert_quantity_allclose(p, p2)
+
+
+@pytest.mark.parametrize(
+    "dtype", [np.int32, np.float16, np.float32, np.float64, np.longdouble]
+)
+def test_autoperiod_default_grid(dtype):
+    t = np.array([0, 5, 15], dtype=dtype)
+    duration = np.array([1, 2], dtype=dtype)
+    period = BoxLeastSquares(t, np.ones(3)).autoperiod(duration)
+
+    # Default bounds are 2 * max(duration) and baseline / (3 - 1).
+    df = 1.0 * duration.min() / t.max() ** 2
+    expected = 1.0 / (0.25 - df * np.arange(27))
+    assert_equal(period, expected, strict=True)
+
+@pytest.mark.parametrize(
+    "t",
+    [
+        np.arange(16) * u.day,
+        TimeDelta(np.arange(16) * u.day),
+        Time(59000 + np.arange(16), format="mjd", scale="tai"),
+    ],
+)
+@pytest.mark.parametrize("bounds, factor, size", [((3, 6), 1.5, 26), ((6, 3), 0.5, 76)])
+def test_autoperiod_time_grid(t, bounds, factor, size):
+    model = BoxLeastSquares(t, np.ones(len(t)))
+    period = model.autoperiod(
+        24 * u.hour, bounds[0] * u.day, bounds[1] * u.day, frequency_factor=factor
+    )
+    expected = 1.0 / (1.0 / 3 - (factor / 15**2) * np.arange(size))
+    assert period.unit == u.day
+    assert_equal(period.value, expected, strict=True)
+
+
+@pytest.mark.parametrize(
+    "minimum_period", [np.longdouble(3), np.array(3.0, dtype=object)]
+)
+def test_autoperiod_mixed_precision(minimum_period):
+    model = BoxLeastSquares([0, 5, 15], np.ones(3))
+    period = model.autoperiod(1.0, minimum_period, 6.0, frequency_factor=1.5)
+    expected = 1.0 / (1.0 / minimum_period - (1.5 / 15**2) * np.arange(26))
+    assert_equal(period, expected, strict=True)
+
+
+@pytest.mark.parametrize("factor", [Masked(1.5, mask=False), 1.5 * u.one])
+def test_autoperiod_frequency_factor_subclass(factor):
+    model = BoxLeastSquares([0, 5, 15], np.ones(3))
+    period = model.autoperiod(1.0, frequency_factor=factor)
+    expected = model.autoperiod(1.0, frequency_factor=1.5)
+
+    assert type(period) is type(factor)
+    assert_equal(np.asarray(period), expected, strict=True)
+    if isinstance(factor, u.Quantity):
+        assert period.unit == u.one
+    else:
+        assert not period.mask.any()
 
 
 @pytest.mark.parametrize("method", ["fast", "slow"])
