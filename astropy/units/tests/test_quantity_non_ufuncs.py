@@ -340,49 +340,49 @@ class TestCopyAndCreation(InvariantUnitTestSetup):
                 (1 * u.radian,),
                 {},
                 np.arange(1, dtype=float),
-                id="pos: stop",
+                id="pos:stop",
             ),
             pytest.param(
                 (0 * u.degree, 1 * u.radian),
                 {},
                 np.arange(1, dtype=float),
-                id="pos: start, stop",
+                id="pos:start-stop",
             ),
             pytest.param(
                 (0 * u.degree, 1 * u.radian, 1 * u.arcsec),
                 {},
                 np.arange(ARCSEC_PER_RADIAN, dtype=float),
-                id="pos: start, stop, step",
+                id="pos:start-stop-step",
             ),
             pytest.param(
                 (0 * u.degree, 1 * u.radian),
                 {"step": 1 * u.arcsec},
                 np.arange(ARCSEC_PER_RADIAN, dtype=float),
-                id="pos: start, stop; kw: step",
+                id="pos:start-stop_kw:step",
             ),
             pytest.param(
                 (0 * u.radian,),
                 {"stop": 5 * u.radian},
                 np.rad2deg(np.arange(5, dtype=float) * ARCSEC_PER_DEGREE),
-                id="pos: start; kw: stop",
+                id="pos:start_kw:stop",
             ),
             pytest.param(
                 (10,),
                 {"step": 2},
                 np.arange(10, step=2, dtype=float) * ARCSEC_PER_DEGREE,
-                id="pos: stop; kw: step; unit from like",
+                id="pos:stop_kw:step_unit-from-like",
             ),
             pytest.param(
                 (10 * u.radian, None),
                 {},
                 np.rad2deg(np.arange(10, dtype=float) * ARCSEC_PER_DEGREE),
-                id="pos: stop, None",
+                id="pos:stop-None",
             ),
             pytest.param(
                 (10 * u.radian, None, 1),
                 {},
                 np.rad2deg(np.arange(10, dtype=float) * ARCSEC_PER_DEGREE),
-                id="pos: stop, None, 1",
+                id="pos:stop-None-1",
             ),
         ],
     )
@@ -1215,9 +1215,9 @@ class TestNanFunctions(InvariantUnitTestSetup):
     @pytest.mark.parametrize(
         "out_init",
         [
-            pytest.param(u.Quantity(-1, "m"), id="out with correct unit"),
+            pytest.param(u.Quantity(-1, "m"), id="out_with_correct_unit"),
             # this should work too: out.unit will be overridden
-            pytest.param(u.Quantity(-1), id="out with a different unit"),
+            pytest.param(u.Quantity(-1), id="out_with_different_unit"),
         ],
     )
     def test_nanstd_out(self, out_init):
@@ -1241,9 +1241,9 @@ class TestNanFunctions(InvariantUnitTestSetup):
     @pytest.mark.parametrize(
         "out_init",
         [
-            pytest.param(u.Quantity(-1, "m"), id="out with correct unit"),
+            pytest.param(u.Quantity(-1, "m"), id="out_with_correct_unit"),
             # this should work too: out.unit will be overridden
-            pytest.param(u.Quantity(-1), id="out with a different unit"),
+            pytest.param(u.Quantity(-1), id="out_with_different_unit"),
         ],
     )
     def test_nanvar_out(self, out_init):

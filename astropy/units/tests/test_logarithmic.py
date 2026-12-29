@@ -24,7 +24,9 @@ pu_sample = (u.dimensionless_unscaled, u.m, u.g / u.s**2, u.Jy)
 mJy = np.arange(1.0, 5.0).reshape(2, 2) * u.mag(u.Jy)
 m1 = np.arange(1.0, 5.5, 0.5).reshape(3, 3) * u.mag()
 log_quantity_parametrization = pytest.mark.parametrize(
-    "mag", [mJy, m1], ids=lambda x: str(x.unit.physical_unit.physical_type)
+    "mag",
+    [mJy, m1],
+    ids=lambda x: str(x.unit.physical_unit.physical_type).replace(" ", "_"),
 )
 
 
