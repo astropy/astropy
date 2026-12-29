@@ -315,9 +315,9 @@ def test_negative_distance(icrs_coords):
 @pytest.mark.parametrize(
     "equivalency",
     [
-        pytest.param([], id="no equivalencies"),
+        pytest.param([], id="no-equivalencies"),
         # Regression test for #19043 - equivalencies could mess up the error message.
-        pytest.param(u.doppler_redshift(), id="doppler_redshift equivalency"),
+        pytest.param(u.doppler_redshift(), id="doppler_redshift-equivalency"),
     ],
 )
 def test_velocity_units(equivalency):

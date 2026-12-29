@@ -17,6 +17,11 @@ from astropy.utils.masked import Masked
 from astropy.utils.metadata.tests.test_metadata import MetaBaseTest
 
 
+def safe_test_id(obj: object) -> str:
+    """Replace characters not supported by pytest's -k command line selection"""
+    return str(obj).replace(" ", "_")
+
+
 class TestColumn:
     def test_subclass(self, Column):
         c = Column(name="a")
@@ -1297,7 +1302,7 @@ def test_searchsorted(Column, dtype):
 
 @pytest.mark.parametrize("name", ["a", None])
 @pytest.mark.parametrize(
-    "v", [2 * u.km, [0.5, 2.5] * u.m, np.float64(2) * u.one], ids=str
+    "v", [2 * u.km, [0.5, 2.5] * u.m, np.float64(2) * u.one], ids=safe_test_id
 )
 def test_searchsorted_quantity_raises(Column, name, v):
     """Searching a Column with a Quantity raises instead of ignoring the unit."""
