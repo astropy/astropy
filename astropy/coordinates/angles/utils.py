@@ -159,7 +159,9 @@ def offset_by(lon, lat, posang, distance):
     if cos_b.shape == outlon.shape:
         outlat = Angle(np.arcsin(cos_b), u.radian).to(u.deg)
     else:
-        outlat = Angle(np.broadcast_to(np.arcsin(cos_b), outlon.shape), u.radian).to(u.deg)
+        outlat = Angle(np.broadcast_to(np.arcsin(cos_b), outlon.shape), u.radian).to(
+            u.deg
+        )
 
     return outlon, outlat
 
