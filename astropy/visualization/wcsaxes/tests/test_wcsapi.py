@@ -384,6 +384,40 @@ def test_coord_type_from_ctype(cube_wcs):
     }
 
 
+@pytest.mark.parametrize(
+    ("az_ucd", "alt_ucd"),
+    [
+        ("pos.az.azi", "pos.az.alt"),
+        ("custom:pos.az", "custom:pos.alt"),
+    ],
+)
+def test_coord_type_altaz_ucds(az_ucd, alt_ucd):
+    from astropy.visualization.wcsaxes.formatter_locator import AngleFormatterLocator
+
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ["AZIM", "ALTI"]
+    wcs.wcs.cunit = ["deg", "deg"]
+    wcs.wcs.crpix = [10.0, 10.0]
+    wcs.wcs.cdelt = [1.0, 1.0]
+    wcs.wcs.crval = [0.0, 45.0]
+    wcs.wcs.set()
+
+    with custom_ctype_to_ucd_mapping({"AZIM": az_ucd, "ALTI": alt_ucd}):
+        _, coord_meta = transform_coord_meta_from_wcs(wcs, RectangularFrame)
+        assert coord_meta["type"] == ["longitude", "latitude"]
+        assert coord_meta["format_unit"] == [u.deg, u.deg]
+        assert coord_meta["wrap"] == [None, None]
+
+        fig = Figure()
+        ax = fig.add_subplot(111, projection=wcs)
+        assert ax.coords[0].coord_type == "longitude"
+        assert ax.coords[0].coord_wrap == 360.0 * u.deg
+        assert isinstance(ax.coords[0]._formatter_locator, AngleFormatterLocator)
+        assert ax.coords[1].coord_type == "latitude"
+        assert ax.coords[1].coord_wrap is None
+        assert isinstance(ax.coords[1]._formatter_locator, AngleFormatterLocator)
+
+
 def test_custom_coord_type_from_ctype():
     wcs = WCS(naxis=1)
     wcs.wcs.ctype = ["eggs"]
