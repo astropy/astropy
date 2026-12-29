@@ -24,7 +24,9 @@ pu_sample = (u.dimensionless_unscaled, u.m, u.g / u.s**2, u.Jy)
 mJy = np.arange(1.0, 5.0).reshape(2, 2) * u.mag(u.Jy)
 m1 = np.arange(1.0, 5.5, 0.5).reshape(3, 3) * u.mag()
 log_quantity_parametrization = pytest.mark.parametrize(
-    "mag", [mJy, m1], ids=lambda x: str(x.unit.physical_unit.physical_type)
+    "mag",
+    [mJy, m1],
+    ids=lambda x: str(x.unit.physical_unit.physical_type).replace(" ", "_"),
 )
 
 
@@ -982,8 +984,8 @@ class TestLogQuantityArithmetic:
         "other",
         (
             pytest.param(1.23 * u.mag, id="Quantity[mag]"),
-            pytest.param(2.34 * u.mag(), id="Magnitude, dimenionless"),
-            pytest.param(2 * u.dex, id="Quantity with dex unit"),
+            pytest.param(2.34 * u.mag(), id="Magnitude_dimensionless"),
+            pytest.param(2 * u.dex, id="Quantity_with_dex_unit"),
             pytest.param(u.Magnitude(3.45 * u.Jy), id="Magnitude[Jy]"),
             pytest.param(u.Magnitude(4.56 * u.m), id="Magnitude[m]"),
             pytest.param(5.67 * u.Unit(2 * u.mag), id="Quantity[2mag]"),

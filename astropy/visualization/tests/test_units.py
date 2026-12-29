@@ -219,11 +219,11 @@ def test_convert(converter_class, val, expected):
             u.dimensionless_unscaled,
             id="Quantity[dimensionless]",
         ),
-        pytest.param([1, 2, 3], None, id="scalar list"),
+        pytest.param([1, 2, 3], None, id="scalar-list"),
         pytest.param(
-            np.array([1 * u.m, 2 * u.m, 3 * u.m], dtype=object), u.m, id="np array"
+            np.array([1 * u.m, 2 * u.m, 3 * u.m], dtype=object), u.m, id="np-array"
         ),
-        pytest.param(np.array([], dtype=object), None, id="np array empty"),
+        pytest.param(np.array([], dtype=object), None, id="np-array-empty"),
     ],
 )
 @pytest.mark.skipif(not HAS_PLT, reason="requires matplotlib")
