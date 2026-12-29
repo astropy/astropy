@@ -1197,6 +1197,66 @@ requires an observer location (here, latitude and longitude).
 
 .. EXAMPLE END
 
+.. _time-erfa-dubious-year:
+
+Dubious Year Warnings
+"""""""""""""""""""""
+
+What you may see
+~~~~~~~~~~~~~~~~
+
+When you create or convert a time in the UTC scale for certain dates, you may
+see warnings from |ERFA|, the library Astropy uses for time calculations. For
+example::
+
+  >>> from astropy.time import Time
+  >>> t = Time("1000-01-01 12:00:00", scale="utc")  # doctest: +SHOW_WARNINGS
+  ErfaWarning: ERFA function "dtf2d" yielded 1 of "dubious year (Note 6)"
+  >>> t.tai  # doctest: +SHOW_WARNINGS
+  <Time object: scale='tai' format='iso' value=1000-01-01 12:00:00.000>
+  ErfaWarning: ERFA function "utctai" yielded 1 of "dubious year (Note 3)"
+
+The first warning comes from creating the time, and the second from converting
+it to another scale. The function names and notes refer to ERFA's internal C
+code.
+
+Why it happens
+~~~~~~~~~~~~~~
+
+ERFA considers a UTC date "dubious" in two cases:
+
+- Before 1960: UTC was introduced in 1960, so it is not defined for earlier
+  dates.
+- More than a few years in the future: ERFA's check assumes that new leap seconds
+  might be announced after its table was released, so it flags dates several
+  years after that release, as a guard against errors.
+
+Is the result wrong?
+~~~~~~~~~~~~~~~~~~~~
+
+Not necessarily. ERFA still computes a result, but for these dates UTC is not
+well defined, so the conversion is less certain.
+
+What you can do
+~~~~~~~~~~~~~~~
+
+- For historical or far-future dates, consider a scale without leap seconds,
+  such as TT or TAI. These do not produce the warning::
+
+    >>> t = Time("1000-01-01 12:00:00", scale="tt")
+
+  Note that the same clock time in a different scale is a different moment:
+  12:00 TT is not the same instant as 12:00 UTC. Choose the scale that matches
+  how your dates were recorded. The warning will reappear if you convert the
+  time to UTC.
+
+- To find which line of your code triggers the warning, turn it into an error
+  so that Python shows a full traceback::
+
+    >>> import warnings
+    >>> from erfa import ErfaWarning
+    >>> warnings.simplefilter("error", ErfaWarning)  # doctest: +SKIP
+
 Hashing
 ^^^^^^^
 
