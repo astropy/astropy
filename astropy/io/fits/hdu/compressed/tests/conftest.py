@@ -1,4 +1,5 @@
 import itertools
+from collections.abc import Iterable, Mapping
 
 import numpy as np
 import pytest
@@ -46,9 +47,27 @@ ALL_INTEGER_DTYPES = [
 ALL_FLOAT_DTYPES = ["".join(ele) for ele in _expand([("<", ">"), ("f",), ("4", "8")])]
 
 
+def shallow_mapping_id(m: Mapping[object, object]) -> str:
+    base = [f"{k}:{v}" for k, v in m.items()]
+    return f"[{'-'.join(base)}]"
+
+
+def safe_test_id(it: Iterable) -> str:
+    elements: list[str] = []
+    for o in it:
+        if isinstance(o, Mapping):
+            elements.append(shallow_mapping_id(o))
+        else:
+            elements.append(str(o))
+    base = "_".join(elements)
+    return (
+        base.replace("<", "LE").replace(">", "BE").replace("{", "[").replace("}", "]")
+    )
+
+
 @pytest.fixture(
     scope="session",
-    ids=lambda x: " ".join(map(str, x)),
+    ids=safe_test_id,
     # The params here are compression type, parameters for the compression /
     # quantise and dtype
     params=_expand(
