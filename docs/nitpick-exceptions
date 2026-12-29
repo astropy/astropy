@@ -61,6 +61,7 @@ py:obj n
 py:obj v
 py:obj ndarray
 py:obj args
+py:obj descending
 # numpy._typing.* private namespace is handled by nitpick_ignore_regex in conf.py
 
 # other classes and functions that cannot be linked to
