@@ -1,0 +1,3 @@
+Fixed swapped ``alt``/``az`` coordinate types in ``WCSAxes`` UCD metadata mapping
+and added ``azi`` so ``pos.az.azi``/``pos.az.alt`` axes map to
+``longitude``/``latitude`` with angle formatting and longitude wrapping.
