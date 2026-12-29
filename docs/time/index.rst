@@ -1249,12 +1249,6 @@ Creating the time in the TT scale does not produce the warning::
 
   >>> t = Time("1000-01-01 12:00:00", scale="tt")
 
-To turn the warning into an error::
-
-  >>> import warnings
-  >>> from erfa import ErfaWarning
-  >>> warnings.simplefilter("error", ErfaWarning)  # doctest: +SKIP
-
 .. EXAMPLE END
 
 Hashing
