@@ -14,6 +14,9 @@ from astropy.utils.compat.optional_deps import HAS_SCIPY
 
 from .test_base import FLRWTest
 
+# Ignore non-deterministic ResourceWarning for this module.
+pytestmark = pytest.mark.filterwarnings("ignore::ResourceWarning")
+
 
 @dataclass_decorator
 class SubFLRW(FLRW):
