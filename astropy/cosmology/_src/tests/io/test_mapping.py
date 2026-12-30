@@ -10,6 +10,9 @@ from astropy.cosmology._src.io.builtin.mapping import from_mapping, to_mapping
 
 from .base import ToFromDirectTestBase, ToFromTestMixinBase
 
+# Ignore non-deterministic ResourceWarning for this module.
+pytestmark = pytest.mark.filterwarnings("ignore::ResourceWarning")
+
 ###############################################################################
 
 

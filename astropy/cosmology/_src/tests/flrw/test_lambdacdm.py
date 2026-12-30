@@ -21,6 +21,9 @@ from astropy.utils.exceptions import AstropyDeprecationWarning, AstropyUserWarni
 
 from .test_base import FlatFLRWMixinTest, FLRWTest
 
+# Ignore non-deterministic ResourceWarning for this module.
+pytestmark = pytest.mark.filterwarnings("ignore::ResourceWarning")
+
 ##############################################################################
 # TESTS
 ##############################################################################
