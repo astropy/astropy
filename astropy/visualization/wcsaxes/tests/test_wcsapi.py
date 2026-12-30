@@ -604,6 +604,57 @@ def test_coord_type_ra_non_interned_deg_unit():
     assert coord_meta["format_unit"] == [u.hourangle, u.Unit("1 deg")]
 
 
+@pytest.mark.parametrize(
+    ("physical_types", "expected_types"),
+    [
+        (["pos.az.azi", "pos.az.alt"], ["longitude", "latitude"]),
+        (["custom:pos.az", "custom:pos.alt"], ["longitude", "latitude"]),
+        (["pos.az.alt", "pos.az.azi"], ["latitude", "longitude"]),
+    ],
+)
+def test_coord_type_altaz(physical_types, expected_types):
+    class AltAzLowLevelWCS(BaseLowLevelWCS):
+        @property
+        def pixel_n_dim(self):
+            return 2
+
+        @property
+        def world_n_dim(self):
+            return 2
+
+        @property
+        def world_axis_physical_types(self):
+            return physical_types
+
+        @property
+        def world_axis_units(self):
+            return ["deg", "deg"]
+
+        @property
+        def world_axis_names(self):
+            return ["Az", "Alt"]
+
+        def pixel_to_world_values(self, *pixel_arrays):
+            return pixel_arrays
+
+        def world_to_pixel_values(self, *world_arrays):
+            return world_arrays
+
+        @property
+        def world_axis_object_components(self):
+            return [
+                ("celestial", 0, "spherical.lon.degree"),
+                ("celestial", 1, "spherical.lat.degree"),
+            ]
+
+        @property
+        def world_axis_object_classes(self):
+            return {"celestial": (SkyCoord, (), {"unit": "deg"})}
+
+    _, coord_meta = transform_coord_meta_from_wcs(AltAzLowLevelWCS(), RectangularFrame)
+    assert coord_meta["type"] == expected_types
+
+
 def test_coord_type_1d_1d_wcs():
     wcs = WCS(naxis=1)
     wcs.wcs.ctype = ["WAVE"]
