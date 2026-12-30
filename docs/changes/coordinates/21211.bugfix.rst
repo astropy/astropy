@@ -1,0 +1,1 @@
+Added the IDIA mirror to the default list of Sesame servers, and change the CfA mirror to use HTTPS.
