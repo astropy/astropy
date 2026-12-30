@@ -205,3 +205,26 @@ def test_vonmisesmle():
     answer = (np.rad2deg(answer[0]) * u.deg, answer[1])
     assert_allclose(answer[0], vonmisesmle(data, axis=1)[0], atol=1e-5)
     assert_allclose(answer[1], vonmisesmle(data, axis=1)[1], atol=1e-5)
+
+
+def test_circcorrcoef_axis():
+    alpha = np.array([[0.1, 0.1], [0.5, 0.5], [1.2, 1.2], [2.0, 2.0]])
+    beta = np.column_stack([alpha[:, 0], -alpha[:, 1]])
+
+    expected = np.array([1.0, -1.0])
+    assert_allclose(circcorrcoef(alpha, beta, axis=0), expected)
+    assert_allclose(circcorrcoef(alpha.T, beta.T, axis=1), expected)
+    assert_allclose(circcorrcoef(alpha.T, beta.T, axis=-1), expected)
+
+    # Quantity inputs with non-radian units
+    alpha_q = np.rad2deg(alpha) * u.deg
+    beta_q = np.rad2deg(beta) * u.deg
+    assert_allclose(circcorrcoef(alpha_q, beta_q, axis=0), expected * u.dimensionless_unscaled)
+    assert_allclose(circcorrcoef(alpha_q.T, beta_q.T, axis=1), expected * u.dimensionless_unscaled)
+
+    # 3D array along middle axis
+    alpha_3d = np.stack([alpha, alpha + 0.3], axis=0)
+    beta_3d = np.stack([beta, beta - 0.2], axis=0)
+    res_3d = circcorrcoef(alpha_3d, beta_3d, axis=1)
+    assert res_3d.shape == (2, 2)
+    assert_allclose(res_3d, np.array([expected, expected]))

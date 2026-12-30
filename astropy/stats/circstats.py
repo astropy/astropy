@@ -392,9 +392,15 @@ def circcorrcoef(
     mu_a = circmean(alpha, axis, weights_alpha)
     mu_b = circmean(beta, axis, weights_beta)
 
+    if axis is not None:
+        mu_a = np.expand_dims(mu_a, axis)
+        mu_b = np.expand_dims(mu_b, axis)
+
     sin_a = np.sin(alpha - mu_a)
     sin_b = np.sin(beta - mu_b)
-    rho = np.sum(sin_a * sin_b) / np.sqrt(np.sum(sin_a * sin_a) * np.sum(sin_b * sin_b))
+    rho = np.sum(sin_a * sin_b, axis=axis) / np.sqrt(
+        np.sum(sin_a * sin_a, axis=axis) * np.sum(sin_b * sin_b, axis=axis)
+    )
 
     return rho
 
