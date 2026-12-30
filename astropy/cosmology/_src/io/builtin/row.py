@@ -2,30 +2,8 @@
 """|Cosmology| <-> |Row| I/O, using |Cosmology.to_format| and |Cosmology.from_format|.
 
 A `~astropy.cosmology.Cosmology` as a `~astropy.table.Row` will have
-the cosmology's name and parameters as columns.
-
-    >>> from astropy.cosmology import Planck18
-    >>> cr = Planck18.to_format("astropy.row")
-    >>> cr
-    <Row index=0>
-        cosmology     name        H0        Om0    Tcmb0    Neff      m_nu      Ob0
-                            km / (Mpc s)            K                 eV
-        str13       str8     float64    float64 float64 float64  float64[3] float64
-    ------------- -------- ------------ ------- ------- ------- ----------- -------
-    FlatLambdaCDM Planck18        67.66 0.30966  2.7255   3.046 0.0 .. 0.06 0.04897
-
-The cosmological class and other metadata, e.g. a paper reference, are in
-the Table's metadata.
-
-    >>> cr.meta
-    {'Oc0': 0.2607, 'n': 0.9665, ...}
-
-Now this row can be used to load a new cosmological instance identical
-to the ``Planck18`` cosmology from which it was generated.
-
-    >>> cosmo = Cosmology.from_format(cr, format="astropy.row")
-    >>> cosmo
-    FlatLambdaCDM(name='Planck18', H0=<Quantity 67.66 km / (Mpc s)>, Om0=0.30966, Tcmb0=<Quantity 2.7255 K>, Neff=3.046, m_nu=<Quantity [0.  , 0.  , 0.06] eV>, Ob0=0.04897)
+the cosmology's name and parameters as columns. For example usage,
+see code snippets in :func:`from_row` and :func:`to_row`.
 
 For more information on the argument options, see :ref:`cosmology_io_builtin-table`.
 """
