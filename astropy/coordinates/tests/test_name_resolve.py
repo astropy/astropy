@@ -100,6 +100,9 @@ _cached_castor["simbad"] = """# castor    #Q22524495
 
 #====Done (2013-Feb-12,17:00:39z)===="""
 
+# Ignore ResourceWarning that can happen if Sesame mirrors are down.
+pytestmark = pytest.mark.filterwarnings("ignore::ResourceWarning")
+
 
 def skip_if_sesame_down():
     """Skip the current test unless at least one Sesame mirror responds."""
