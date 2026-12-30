@@ -248,6 +248,13 @@ Fixable Cards:
 
 7. ``CONTINUE`` cards with no space between the keyword and the string.
 
+8. Floating point numbers with a comma as the decimal separator::
+
+    >>> c = fits.Card.fromstring('FIX8    = 2,5')
+    >>> c.verify('silentfix')
+    >>> print(c)
+    FIX8    =                  2.5
+
 Unfixable Cards:
 
 1. Illegal characters in keyword name.
