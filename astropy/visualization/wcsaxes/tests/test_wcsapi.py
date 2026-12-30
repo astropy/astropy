@@ -18,6 +18,7 @@ from astropy.tests.helper import assert_quantity_allclose
 from astropy.time import Time
 from astropy.units import Quantity
 from astropy.utils.data import get_pkg_data_filename
+from astropy.visualization.wcsaxes.formatter_locator import AngleFormatterLocator
 from astropy.visualization.wcsaxes.frame import RectangularFrame, RectangularFrame1D
 from astropy.visualization.wcsaxes.wcsapi import (
     WCSPixel2WorldTransform,
@@ -1039,3 +1040,40 @@ def test_scatter_coord_frame_class():
     fig = Figure()
     ax = fig.add_subplot(projection=CelestialLowLevelWCS({"frame": ICRS}))
     ax.scatter_coord(SkyCoord(1 * u.deg, 2 * u.deg, frame="galactic"))
+
+
+@pytest.mark.parametrize(
+    ("physical_types", "expected_types"),
+    [
+        (("pos.az.azi", "pos.az.alt"), ["longitude", "latitude"]),
+        (("pos.az", "pos.alt"), ["longitude", "latitude"]),
+        (("pos.az.alt", "pos.az.azi"), ["latitude", "longitude"]),
+    ],
+)
+def test_altaz_ucd_coord_types(physical_types, expected_types):
+    class AltAzLowLevelWCS(BaseLowLevelWCS):
+        pixel_n_dim = world_n_dim = 2
+        world_axis_physical_types = physical_types
+        world_axis_units = ("deg", "deg")
+        world_axis_object_components = [("a", 0, "value"), ("b", 0, "value")]
+        world_axis_object_classes = {"a": (float, (), {}), "b": (float, (), {})}
+
+        def pixel_to_world_values(self, *pixel_arrays):
+            return pixel_arrays
+
+        def world_to_pixel_values(self, *world_arrays):
+            return world_arrays
+
+    wcs = AltAzLowLevelWCS()
+    _, coord_meta = transform_coord_meta_from_wcs(wcs, RectangularFrame)
+    assert coord_meta["type"] == expected_types
+
+    fig = Figure()
+    ax = fig.add_subplot(projection=wcs)
+    for coord, expected_type in zip(ax.coords, expected_types, strict=True):
+        assert coord.coord_type == expected_type
+        assert isinstance(coord._formatter_locator, AngleFormatterLocator)
+        if expected_type == "longitude":
+            assert coord.coord_wrap == 360 * u.deg
+        else:
+            assert coord.coord_wrap is None
