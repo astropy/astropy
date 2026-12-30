@@ -33,7 +33,8 @@ class sesame_url(ScienceState):
 
     _value = [
         "https://cds.unistra.fr/cgi-bin/nph-sesame/",
-        "http://vizier.cfa.harvard.edu/viz-bin/nph-sesame/",
+        "https://vizier.cfa.harvard.edu/viz-bin/nph-sesame/",
+        "https://vizier.idia.ac.za/viz-bin/nph-sesame/",
     ]
 
     @classmethod
