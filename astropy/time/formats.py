@@ -2,6 +2,7 @@
 import datetime
 import fnmatch
 import functools
+import numbers
 import re
 import time
 import warnings
@@ -499,10 +500,14 @@ class TimeFormat:
             Arrays with masked values filled with the fill value for this format.
             These are copies of the originals.
         """
+        # Use subok=True so that a Quantity input keeps its unit; without it
+        # broadcast_arrays returns plain arrays and the unit is silently
+        # dropped, so the values are then read in the format's own unit
+        # (gh-21156).
         if val2 is None:
-            val, mask = np.broadcast_arrays(val, mask)
+            val, mask = np.broadcast_arrays(val, mask, subok=True)
         else:
-            val, val2, mask = np.broadcast_arrays(val, val2, mask)
+            val, val2, mask = np.broadcast_arrays(val, val2, mask, subok=True)
             val2 = val2.copy()
             val2[mask] = np.zeros_like(val2, shape=())
 
@@ -519,6 +524,22 @@ class TimeFormat:
             val = val.astype(f"{val_kind}{new_width}")  # Makes copy.
         else:
             val = val.copy()
+        if isinstance(val, u.Quantity):
+            if not val.unit.is_equivalent(u.day):
+                # Match the error _check_val_type raises for unmasked input;
+                # before gh-21156 such input was silently read as days.
+                raise u.UnitConversionError(
+                    "only quantities with time units can be "
+                    "used to instantiate Time instances."
+                )
+            # The fill value is in the format's own unit, where one unit
+            # corresponds to ``cls.unit`` days (defaulting to days).  Attach
+            # that unit so assigning it into the Quantity converts correctly
+            # instead of raising a UnitConversionError (gh-21156).  For
+            # non-numeric formats the fill value is left alone and the
+            # assignment below raises, as it should for Quantity input.
+            if isinstance(fill_value, numbers.Real):
+                fill_value = fill_value * getattr(cls, "unit", 1.0) * u.day
         val[mask] = fill_value
         return val, val2
 

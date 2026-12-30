@@ -528,3 +528,48 @@ def test_insert_masked_table_add_row():
     tbl.add_row([Time("2010:001")])
     assert tbl["time"].masked
     npt.assert_array_equal(tbl["time"].mask, [True, False, True, False])
+
+
+def test_masked_quantity_keeps_unit():
+    """Masking a Quantity must not change the unmasked values (gh-21156).
+
+    The unit used to be dropped when masked values were filled, so e.g.
+    seconds were read as days.
+    """
+    exposure = Masked([90.0, 60.0] * u.s, mask=[False, True])
+    dt = TimeDelta(exposure)
+    npt.assert_array_equal(dt.mask, [False, True])
+    assert dt[0].to_value(u.s) == 90.0
+
+    start = Time("2024-01-01T00:00:00")
+    assert (start + exposure).isot[0] == "2024-01-01T00:01:30.000"
+
+    # Time itself, with a unit that differs from the format's unit.
+    t = Time(Masked([59047452.0] * 2 * u.hour, mask=[False, True]), format="jd")
+    assert t.isot[0] == "2024-01-01T00:00:00.000"
+    npt.assert_array_equal(t.mask, [False, True])
+
+    # A quantity val2 keeps its unit as well.
+    dt = TimeDelta(
+        Masked([90.0, 60.0] * u.s, mask=[False, True]),
+        Masked([0.0, 0.0] * u.s, mask=[False, True]),
+    )
+    assert dt[0].to_value(u.s) == 90.0
+
+
+@pytest.mark.parametrize(
+    "format_,vals",
+    [
+        ("jd", [2460310.5, 2460311.5] * u.day),
+        ("mjd", [60310.0, 60311.0] * u.day),
+        ("unix", [1704067200.0, 1704153600.0] * u.s),
+        ("cxcsec", [757382400.0, 757468800.0] * u.s),
+        ("jyear", [2024.0, 2025.0] * u.yr),
+    ],
+)
+def test_masked_quantity_formats(format_, vals):
+    """Masked and unmasked Quantity input agree in numeric formats."""
+    expected = Time(vals, format=format_)
+    masked = Time(Masked(vals, mask=[False, True]), format=format_)
+    assert masked.isot[0] == expected.isot[0]
+    npt.assert_array_equal(masked.mask, [False, True])

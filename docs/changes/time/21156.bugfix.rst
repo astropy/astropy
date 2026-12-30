@@ -1,0 +1,5 @@
+``Time`` and ``TimeDelta`` no longer ignore the unit of a masked
+``Quantity`` input.  Previously, if any value was masked, the unit was
+dropped while filling the masked values and the numbers were read in the
+format's own unit, so e.g. seconds were interpreted as days and the
+unmasked values came out wrong without any warning.
