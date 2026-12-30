@@ -56,6 +56,8 @@ Examples
 
 import base64
 import itertools
+from collections.abc import Set as AbstractSet
+from typing import Any
 
 import numpy as np
 import yaml
@@ -147,15 +149,79 @@ def _ndarray_representer(dumper, obj):
     return dumper.represent_mapping("!numpy.ndarray", out)
 
 
+# Keywords of ``np.ndarray`` that a ``!numpy.ndarray`` or ``!numpy.void`` YAML node may
+# supply: exactly the ones that the representers write. With no ``offset`` or
+# ``strides`` numpy itself checks that the array fits in its buffer.
+_NDARRAY_YAML_KEYS = frozenset({"buffer", "dtype", "shape", "order"})
+_VOID_YAML_KEYS = frozenset({"buffer", "dtype"})
+
+
+def _ndarray_from_yaml(
+    loader: yaml.SafeLoader,
+    node: yaml.MappingNode,
+    allowed_keys: AbstractSet[str],
+    **fixed: Any,
+) -> np.ndarray:
+    """Return the numpy array described by a YAML mapping node.
+
+    This is shared by the ``!numpy.ndarray`` and ``!numpy.void`` constructors. The
+    node may contain only the ``np.ndarray`` arguments in ``allowed_keys``. The buffer
+    is decoded from base64, the dtype is built by `_dtype_from_yaml` (which refuses
+    object dtypes), and numpy checks that the array fits in the buffer.
+
+    That check cannot limit an array whose dtype has an item size of zero, such as
+    ``S0`` or ``V0``, so a few bytes of YAML could describe one of any size. Such an
+    array is accepted only if it is empty.
+
+    Parameters
+    ----------
+    loader : yaml.SafeLoader
+        Loader that is constructing the document, normally an `AstropyLoader`.
+    node : yaml.MappingNode
+        Mapping node of the ``!numpy.ndarray`` or ``!numpy.void`` tag.
+    allowed_keys : set of str
+        Keys the node may contain. They must all be ``np.ndarray`` arguments.
+    **fixed : Any
+        ``np.ndarray`` arguments set by the constructor rather than the YAML, such as
+        ``shape=()`` for a void. They override any value in the node.
+
+    Returns
+    -------
+    numpy.ndarray
+        Array that is a view of the decoded buffer.
+
+    Raises
+    ------
+    TypeError
+        If the node has a key not in ``allowed_keys``, its dtype is an object dtype,
+        or numpy refuses the arguments with a `TypeError`, for instance because the
+        buffer is too small.
+    ValueError
+        If the array is not empty but its dtype has an item size of zero, or numpy
+        refuses the arguments with a `ValueError`.
+    """
+    # Need deep=True since for structured dtype, the contents include lists and
+    # tuples, which need recursion via construct_sequence.
+    kwargs = loader.construct_mapping(node, deep=True)
+    if unknown := kwargs.keys() - allowed_keys:
+        raise TypeError(
+            f"unexpected key(s) {sorted(map(str, unknown))} for {node.tag} in YAML; "
+            f"allowed keys are {sorted(allowed_keys)}"
+        )
+    kwargs.update(fixed)
+    kwargs["buffer"] = base64.b64decode(kwargs["buffer"])
+    kwargs["dtype"] = _dtype_from_yaml(kwargs["dtype"])
+    out = np.ndarray(**kwargs)
+    if out.dtype.itemsize == 0 and out.size > 0:
+        raise ValueError(
+            f"numpy array with shape {out.shape} has dtype {out.dtype!r} with an "
+            "item size of zero, which is only allowed for an empty array"
+        )
+    return out
+
+
 def _ndarray_constructor(loader, node):
-    # Convert mapping to a dict useful for initializing ndarray.
-    # Need deep=True since for structured dtype, the contents
-    # include lists and tuples, which need recursion via
-    # construct_sequence.
-    map = loader.construct_mapping(node, deep=True)
-    map["buffer"] = base64.b64decode(map["buffer"])
-    map["dtype"] = _dtype_from_yaml(map["dtype"])
-    return np.ndarray(**map)
+    return _ndarray_from_yaml(loader, node, _NDARRAY_YAML_KEYS)
 
 
 def _void_representer(dumper, obj):
@@ -172,10 +238,7 @@ def _void_representer(dumper, obj):
 
 def _void_constructor(loader, node):
     # Interpret as node as an array scalar and then index to change to void.
-    map = loader.construct_mapping(node, deep=True)
-    map["buffer"] = base64.b64decode(map["buffer"])
-    map["dtype"] = _dtype_from_yaml(map["dtype"])
-    return np.ndarray(shape=(), **map)[()]
+    return _ndarray_from_yaml(loader, node, _VOID_YAML_KEYS, shape=())[()]
 
 
 def _quantity_representer(tag):

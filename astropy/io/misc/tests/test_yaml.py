@@ -438,3 +438,116 @@ def test_yaml_round_trip_without_objects(obj):
     assert result.dtype == obj.dtype
     assert result.shape == obj.shape
     assert result.tobytes() == obj.tobytes()
+
+
+# "ABCDEFGHI" is a 9-byte buffer. Each of these describes an array that does not fit
+# in it, which numpy refuses.
+TOO_BIG_YAML = [
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [10]}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: float64, shape: [2]}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [1000000000]}",
+    "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [5, 2], order: F}",
+    "!numpy.void {buffer: QUJDREVGR0hJ, dtype: 'S10'}",
+    (
+        "!numpy.void {buffer: QUJDREVGR0hJ, "
+        "dtype: [!!python/tuple [x, <f8], !!python/tuple [y, <f8]]}"
+    ),
+]
+
+
+@pytest.mark.parametrize("text", TOO_BIG_YAML)
+def test_yaml_load_refuses_array_bigger_than_buffer(text):
+    with pytest.raises(TypeError, match="buffer is too small"):
+        load(text)
+
+
+@pytest.mark.parametrize("dtype", ["S0", "U0", "V0"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "!numpy.ndarray {{buffer: QUJDREVGR0hJ, dtype: {}, shape: [1]}}",
+        "!numpy.ndarray {{buffer: QUJDREVGR0hJ, dtype: {}, shape: [1000000000]}}",
+        "!numpy.ndarray {{buffer: '', dtype: {}, shape: [2, 3]}}",
+        "!numpy.void {{buffer: QUJDREVGR0hJ, dtype: {}}}",
+    ],
+)
+def test_yaml_load_refuses_zero_itemsize_array(text, dtype):
+    """The buffer cannot limit the size of an array whose items take no space."""
+    with pytest.raises(ValueError, match="numpy array .* item size of zero"):
+        load(text.format(dtype))
+
+
+@pytest.mark.parametrize("dtype", ["S0", "U0", "V0"])
+@pytest.mark.parametrize("shape", ["[0]", "[3, 0]"])
+def test_yaml_load_empty_zero_itemsize_array(dtype, shape):
+    """An empty array with a zero item size is still accepted."""
+    text = f"!numpy.ndarray {{buffer: '', dtype: {dtype}, shape: {shape}}}"
+    result = load(text)
+    assert result.dtype == np.dtype(dtype)
+    assert result.size == 0
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], bogus: 1}",
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], 1: 2}",
+        # astropy never writes an offset or strides, so they are not accepted.
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], offset: 1}",
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [8], offset: -4}",
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [4], strides: [2]}",
+        "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [9], strides: [0]}",
+        "!numpy.void {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [2]}",
+        "!numpy.void {buffer: QUJDREVGR0hJ, dtype: uint8, strides: []}",
+        "!numpy.void {buffer: QUJDREVGR0hJ, dtype: uint8, offset: 1}",
+        "!numpy.void {buffer: QUJDREVGR0hJ, dtype: uint8, order: C}",
+    ],
+)
+def test_yaml_load_refuses_unknown_keys(text):
+    with pytest.raises(TypeError, match="unexpected key"):
+        load(text)
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        (
+            "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [-1]}",
+            b"ABCDEFGHI",
+        ),
+        ("!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [4]}", b"ABCD"),
+        (
+            "!numpy.ndarray {buffer: QUJDREVGR0hJ, dtype: uint8, shape: [2, 3], order: F}",
+            b"ACEBDF",
+        ),
+        ("!numpy.void {buffer: QUJDREVGR0hJ, dtype: 'S2'}", b"AB"),
+    ],
+)
+def test_yaml_load_array_within_buffer(text, expected):
+    """An array that uses all or the start of its buffer is accepted."""
+    assert load(text).tobytes() == expected
+
+
+@pytest.mark.parametrize("offset", [1, -4])
+def test_ecsv_read_refuses_offset_in_meta(offset):
+    """An offset in the ECSV metadata is refused when the table is read."""
+    ecsv = f"""\
+# %ECSV 1.0
+# ---
+# datatype:
+# - {{name: x, datatype: int64}}
+# meta: !!omap
+# - bad: !numpy.ndarray
+#     buffer: QUJDREVGR0hJ
+#     dtype: uint8
+#     order: C
+#     shape: [8]
+#     offset: {offset}
+# schema: astropy-2.0
+x
+1
+2
+"""
+    with pytest.raises(InconsistentTableError, match="unable to parse yaml") as exc:
+        Table.read(ecsv, format="ascii.ecsv")
+    assert isinstance(exc.value.__cause__.__cause__, TypeError)
