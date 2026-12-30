@@ -7,7 +7,7 @@ exclude: "^cextern"
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v6.0.0
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
       # prevent accidental commits to main
       # to override, pass --no-verify to git commit
@@ -52,7 +52,7 @@ repos:
         exclude: ".*(data.*|extern.*|licenses.*|_static.*)$"
 
   - repo: https://github.com/pre-commit/pygrep-hooks
-    rev: v1.10.0
+    rev: 3a6eb0fadf60b3cccfd80bad9dbb6fae7e47b316  # frozen: v1.10.0
     hooks:
       - id: rst-directive-colons
         # Detect mistake of rst directive not ending with double colon.
@@ -62,12 +62,12 @@ repos:
         # Forbid files which have a UTF-8 Unicode replacement character.
 
   - repo: https://github.com/zizmorcore/zizmor-pre-commit
-    rev: v1.33.1
+    rev: a8821fe59d8acea05adef9c37bbe982230518200  # frozen: v1.34.0
     hooks:
     - id: zizmor
 
   - repo: https://github.com/codespell-project/codespell
-    rev: v2.4.3
+    rev: 57b21406f092110c18776e39b0bda50d37c945c8  # frozen: v2.4.3
     hooks:
       - id: codespell
         args: ["--write-changes"]
@@ -75,14 +75,14 @@ repos:
           - tomli
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.17.6
+    rev: 580f4ecf88124e8226fb96231fe92f115d14b339  # frozen: v0.17.8
     hooks:
       - id: ruff-check
         args: ["--fix", "--show-fixes"]
       - id: ruff-format
 
   - repo: https://github.com/scientific-python/cookie
-    rev: 2026.08.14
+    rev: 1589a99867d6cac494ac7545fe6a83108580a3ee  # frozen: 2026.08.14
     hooks:
       - id: sp-repo-review
 
@@ -108,18 +108,18 @@ repos:
 
   # Linting hook for stylistic issues in rst doc files.
   - repo: https://github.com/sphinx-contrib/sphinx-lint
-    rev: v1.0.2
+    rev: 753f5c6d22c5a06d55494a3b1388f9af88258502  # frozen: v1.1.0
     hooks:
       - id: sphinx-lint
         exclude: "(licenses/|docs/_build/|.*parsetab.py|astropy/extern/)"
 
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: 'v23.1.5'
+    rev: '83fd2c08b5d8d02b304bb024983c775927ca13b3'  # frozen: v23.1.8
     hooks:
       - id: clang-format
         files: \.(c|h)$
 
   - repo: https://github.com/numpy/numpydoc
-    rev: v1.11.0
+    rev: 9c52969be60d16e0e5e758d3f5d9a2c802e9a232  # frozen: v1.11.0
     hooks:
       - id: numpydoc-validation
