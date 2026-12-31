@@ -1,0 +1,1 @@
+Removed deprecated ``in_units()`` (use ``to()``) and ``get_format_name()`` (use ``to_string()``) methods from unit object.

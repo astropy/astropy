@@ -15,7 +15,7 @@ from numpy.testing import assert_allclose, assert_array_almost_equal, assert_arr
 from astropy import units as u
 from astropy.coordinates import Angle, Distance
 from astropy.units.quantity import _UNIT_NOT_INITIALISED, conf
-from astropy.utils.exceptions import AstropyDeprecationWarning, AstropyWarning
+from astropy.utils.exceptions import AstropyWarning
 from astropy.utils.masked import Masked
 
 """ The Quantity class will represent a number + unit + uncertainty """
@@ -1608,32 +1608,32 @@ def test_quantity_initialized_with_quantity():
 
 
 def test_quantity_string_unit():
-    with pytest.warns(
-        AstropyDeprecationWarning,
+    with pytest.raises(
+        TypeError,
         match=(
-            "^divisions involving a unit and a 'str' instance are deprecated since "
-            r"v7\.1\. Convert 's' to a unit explicitly\.$"
+            "^divisions involving a unit and a 'str' instance are disallowed since "
+            r"v9\.0\. Convert 's' to a unit explicitly\.$"
         ),
     ):
-        q1 = 1.0 * u.m / "s"
-    assert q1.value == 1
-    assert q1.unit == (u.m / u.s)
+        1.0 * u.m / "s"
 
-    with pytest.warns(
-        AstropyDeprecationWarning,
+    with pytest.raises(
+        TypeError,
         match=(
-            "^products involving a unit and a 'str' instance are deprecated since "
-            r"v7\.1\. Convert 'm' to a unit explicitly\.$"
+            "^products involving a unit and a 'str' instance are disallowed since "
+            r"v9\.0\. Convert 'm' to a unit explicitly\.$"
         ),
     ):
-        q2 = q1 * "m"
-    assert q2.unit == ((u.m * u.m) / u.s)
+        1.0 * u.m * "m"
 
 
 def test_quantity_invalid_unit_string():
-    with (
-        pytest.raises(ValueError),
-        pytest.warns(AstropyDeprecationWarning, match="^products involving .* a 'str'"),
+    with pytest.raises(
+        TypeError,
+        match=(
+            "^products involving a unit and a 'str' instance are disallowed since "
+            r"v9\.0\. Convert 'foo' to a unit explicitly\.$"
+        ),
     ):
         "foo" * u.m
 
