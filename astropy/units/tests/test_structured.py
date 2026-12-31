@@ -667,6 +667,49 @@ class TestStructuredQuantityFunctions(StructuredTestBaseWithUnits):
         # For the other tests of ``structured_to_unstructured``, see
         # ``test_quantity_non_ufuncs.TestRecFunctions.test_unstructured_to_structured``
 
+    @pytest.mark.parametrize(
+        "func",
+        [
+            np.concatenate,
+            np.stack,
+            np.hstack,
+            np.vstack,
+            np.block,
+            lambda qs: np.append(*qs),
+        ],
+    )
+    @pytest.mark.parametrize("names", [("p", "w"), ("v", "p")])
+    def test_concatenate_field_names_mismatch(self, func, names):
+        # Fields should not be combined by position if their names differ.
+        other = self.pv.astype([(name, "f8") for name in names])
+        with pytest.raises(np.exceptions.DTypePromotionError, match="mismatch"):
+            func([self.pv, other])
+        with pytest.raises(np.exceptions.DTypePromotionError, match="mismatch"):
+            func([self.q_pv, other << self.pv_unit])
+
+    def test_concatenate_nested_field_names_mismatch(self):
+        dtype = np.dtype([("pv", [("p", "f8"), ("w", "f8")]), ("t", "f8")])
+        other = self.pv_t.astype(dtype) << self.pv_t_unit
+        with pytest.raises(np.exceptions.DTypePromotionError, match="mismatch"):
+            np.concatenate([self.q_pv_t, other])
+
+    def test_concatenate_same_field_names(self):
+        result = np.concatenate([self.q_pv, self.q_pv.to("m,m/s")])
+        assert result.unit == self.pv_unit
+        assert result.dtype == self.pv_dtype
+        assert np.all(result == np.concatenate([self.pv, self.pv]) << self.pv_unit)
+
+    def test_concatenate_explicit_output_dtype(self):
+        # Like for numpy, an explicit output dtype matches fields by position.
+        other = self.pv.astype([("p", "f8"), ("w", "f8")])
+        expected = np.concatenate([self.pv, other], dtype=self.pv_dtype)
+        q_other = other << self.pv_unit
+        result = np.concatenate([self.q_pv, q_other], dtype=self.pv_dtype)
+        assert_array_equal(result.value, expected)
+        out = np.empty(6, self.pv_dtype) << self.pv_unit
+        assert np.concatenate([self.q_pv, q_other], out=out) is out
+        assert_array_equal(out.value, expected)
+
 
 class TestStructuredSpecificTypeQuantity(StructuredTestBaseWithUnits):
     def setup_class(self):

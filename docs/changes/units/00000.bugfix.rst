@@ -1,0 +1,4 @@
+``np.concatenate``, ``np.append``, and functions based on them, such as
+``np.stack``, now raise ``DTypePromotionError`` for structured quantities with
+different field names, like they do for regular structured arrays. Previously,
+the fields were silently combined by position.

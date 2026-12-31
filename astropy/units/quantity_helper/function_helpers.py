@@ -481,12 +481,30 @@ def _iterable_helper(*args, out=None, **kwargs):
     return arrays, kwargs, unit, out
 
 
+def _check_structured_dtypes(arrays):
+    """Raise if structured arrays do not have the same field names, like numpy.
+
+    Conversion to the unit of the first quantity also takes over its field names,
+    by position, so any mismatch has to be found before the conversion.
+    """
+    dtypes = [
+        dtype
+        for array in arrays
+        if (dtype := getattr(array, "dtype", None)) is not None and dtype.names
+    ]
+    if len(dtypes) > 1:
+        np.result_type(*dtypes)  # raises DTypePromotionError on a mismatch.
+
+
 if NUMPY_LT_2_4:
 
     @function_helper
     def concatenate(arrays, axis=0, out=None, **kwargs):
         # TODO: make this smarter by creating an appropriately shaped
         # empty output array and just filling it.
+        if out is None and kwargs.get("dtype") is None:
+            # With an explicit output dtype, numpy matches fields by position.
+            _check_structured_dtypes(arrays)
         arrays, kwargs, unit, out = _iterable_helper(
             *arrays, out=out, axis=axis, **kwargs
         )
@@ -498,6 +516,9 @@ else:
     def concatenate(arrays, /, axis=0, out=None, **kwargs):
         # TODO: make this smarter by creating an appropriately shaped
         # empty output array and just filling it.
+        if out is None and kwargs.get("dtype") is None:
+            # With an explicit output dtype, numpy matches fields by position.
+            _check_structured_dtypes(arrays)
         arrays, kwargs, unit, out = _iterable_helper(
             *arrays, out=out, axis=axis, **kwargs
         )
@@ -804,6 +825,7 @@ def piecewise(x, condlist, funclist, *args, **kw):
 
 @function_helper
 def append(arr, values, *args, **kwargs):
+    _check_structured_dtypes((arr, values))
     arrays, unit = _quantities2arrays(arr, values, unit_from_first=True)
     return arrays + args, kwargs, unit, None
 
