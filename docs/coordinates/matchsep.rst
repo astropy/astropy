@@ -347,3 +347,41 @@ need indices instead of boolean masks, you can do:
 
     >>> idxcatalog = np.where(catalogmsk)[0]
     >>> idxcatalog3d = np.where(catalog3dmsk)[0]
+
+.. _astropy-nearest-neighbor-coordinates:
+
+Finding Multiple Nearest Neighbors
+==================================
+
+To find a fixed number of on-sky neighbors for each coordinate, however far
+away they are from each other, use
+:meth:`~astropy.coordinates.SkyCoord.nearest_neighbor_sky`. For example, to
+find the two nearest coordinates in ``catalog`` to each coordinate in ``c``:
+
+.. doctest-requires:: scipy
+
+    >>> c = SkyCoord(ra=[10, 20]*u.deg, dec=[0, 0]*u.deg)
+    >>> catalog = SkyCoord(ra=[9, 10.5, 13, 19, 22]*u.deg, dec=[0, 0, 0, 0, 0]*u.deg)
+    >>> idxc, idxcatalog, d2d, d3d = catalog.nearest_neighbor_sky(c, 2)
+    >>> idxc
+    array([0, 0, 1, 1])
+    >>> idxcatalog
+    array([1, 0, 3, 4])
+    >>> d2d  # doctest: +FLOAT_CMP
+    <Angle [0.5, 1. , 1. , 2. ] deg>
+
+As with ``search_around_*``, indices into both sets of coordinates are returned.
+
+When finding neighbors within a single set of coordinates, each coordinate is
+its own nearest neighbor. Ask for one more neighbor than you need, and then
+remove the self-matches:
+
+.. doctest-requires:: scipy
+
+    >>> idx1, idx2, d2d, d3d = catalog.nearest_neighbor_sky(catalog, 2)
+    >>> notself = idx1 != idx2
+    >>> idx2[notself]
+    array([1, 0, 1, 4, 3])
+
+This functionality can also be accessed from the
+:func:`~astropy.coordinates.nearest_neighbor_sky` function.
