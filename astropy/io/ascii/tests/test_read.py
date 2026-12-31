@@ -1778,6 +1778,40 @@ def test_aastex_ampersand_in_braces():
     assert dat["Ref"][0] == r"\cite{2013A&A...558A..33A}"
 
 
+def test_latex_ignored_commands_not_in_meta_comments():
+    """
+    Ignored LaTeX commands such as \\hline should not be recorded as empty
+    entries in table.meta["comments"] (issue #18531).
+    """
+    latex_path = pathlib.Path(__file__).parent / "data" / "latex1.tex"
+    dat = Table.read(latex_path, format="ascii")
+    assert "comments" not in dat.meta
+
+    out = StringIO()
+    dat.write(out, format="ascii")
+    assert out.getvalue().splitlines() == [
+        "cola colb colc",
+        "a 1 2",
+        "b 3 4",
+    ]
+
+
+def test_latex_preserves_percent_comments_only():
+    lines = r"""
+\begin{table}
+% real comment
+\begin{tabular}{cc}
+a & b \\
+\hline
+1 & 2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+"""
+    dat = ascii.read(lines, format="latex")
+    assert dat.meta["comments"] == ["real comment"]
+
+
 def test_latex_escaped_braces_and_ampersand():
     r"""
     Escaped \{ and \} do not open or close a group, and escaped \& is not a

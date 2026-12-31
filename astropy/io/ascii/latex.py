@@ -240,6 +240,18 @@ class LatexHeader(core.BaseHeader):
             )
         add_dictval_to_list(self.latex, "header_end", lines)
 
+    def update_meta(self, lines, meta):
+        """Extract comment lines for table metadata, excluding ignored LaTeX commands."""
+        if self.comment:
+            re_comment = re.compile(self.comment)
+            comment_lines = [
+                re.sub("^" + self.comment, "", x).strip()
+                for x in lines
+                if re_comment.match(x) and not x.startswith("\\")
+            ]
+            if comment_lines:
+                meta.setdefault("table", {})["comments"] = comment_lines
+
 
 class LatexData(core.BaseData):
     """Class to read the data in LaTeX tables."""
