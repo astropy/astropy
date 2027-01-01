@@ -5,6 +5,7 @@ import numpy as np
 import pytest
 
 from astropy.time import Time
+from astropy.utils.exceptions import AstropyUserWarning
 from astropy.utils.iers import conf as iers_conf
 from astropy.utils.iers import iers  # used in testing
 
@@ -137,6 +138,43 @@ class TestTimeUT1:
             assert allclose_sec(t.delta_ut1_utc, -0.58682110003124965)
             # and keeps it around
             assert allclose_sec(t._delta_ut1_utc, -0.58682110003124965)
+
+    def test_utc_before_iers_range_warns(self):
+        """UTC to UT1 before the IERS table should warn (see #13494)"""
+        with iers_conf.set_temp("auto_download", False):
+            t = Time("1961-01-01 12:00:00", scale="utc")
+            with pytest.warns(AstropyUserWarning, match="before IERS data is valid"):
+                t.ut1
+
+    def test_ut1_before_iers_range_warns(self):
+        """UT1 to UTC before the IERS table should warn (see #13494)"""
+        with iers_conf.set_temp("auto_download", False):
+            t = Time("1961-01-01 12:00:00", scale="ut1")
+            with pytest.warns(AstropyUserWarning, match="before IERS data is valid"):
+                t.utc
+
+    def test_manual_delta_ut1_utc_does_not_warn(self):
+        """Setting delta_ut1_utc by hand should avoid the IERS range warning"""
+        with iers_conf.set_temp("auto_download", False):
+            t = Time("1961-01-01 12:00:00", scale="utc")
+            t.delta_ut1_utc = 0
+            # Any AstropyWarning is turned into an error by the pytest config.
+            t.ut1
+            assert t.delta_ut1_utc == 0
+
+    def test_within_iers_range_does_not_warn(self):
+        """Dates covered by the IERS table should not warn"""
+        with iers_conf.set_temp("auto_download", False):
+            t = Time("2012-06-30 12:00:00", scale="utc")
+            # Any AstropyWarning is turned into an error by the pytest config.
+            assert t.ut1.scale == "ut1"
+
+    def test_partly_before_iers_range_warns(self):
+        """One date before the IERS table is enough to warn for an array"""
+        with iers_conf.set_temp("auto_download", False):
+            t = Time(["1961-01-01 12:00:00", "2012-06-30 12:00:00"], scale="utc")
+            with pytest.warns(AstropyUserWarning, match="before IERS data is valid"):
+                t.ut1
 
 
 class TestTimeUT1SpecificIERSTable:
