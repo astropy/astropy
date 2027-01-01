@@ -841,6 +841,72 @@ def test_setitem_exceptions():
         sc1[0] = sc2[0]
 
 
+def test_setitem_changed_representation():
+    sc_cart = SkyCoord(
+        [0], [0], [1], unit=u.m, representation_type=CartesianRepresentation
+    )
+    sc_cart.representation_type = UnitSphericalRepresentation
+    sc_usph = SkyCoord(
+        [0] * u.deg, [0] * u.deg, representation_type=UnitSphericalRepresentation
+    )
+
+    sc_target = sc_usph.copy()
+    sc_target[0] = sc_cart[0]
+    assert np.allclose(sc_target.ra.deg, [0])
+    assert np.allclose(sc_target.dec.deg, [90])
+
+    # Do not overwrite underlying CartesianRepresentation when target view differs
+    with pytest.raises(
+        TypeError,
+        match=(
+            "can only set from object of same class: "
+            "CartesianRepresentation vs. UnitSphericalRepresentation"
+        ),
+    ):
+        sc_cart[0] = sc_usph[0]
+
+    # Mismatched representation_type still raises
+    sc_cart_only = SkyCoord(
+        [0], [0], [1], unit=u.m, representation_type=CartesianRepresentation
+    )
+    with pytest.raises(
+        TypeError,
+        match=(
+            "can only set from object of same class: "
+            "UnitSphericalRepresentation vs. CartesianRepresentation"
+        ),
+    ):
+        sc_usph[0] = sc_cart_only[0]
+
+    # Mismatched differential_type still raises
+    sc_diff1 = SkyCoord(
+        [0] * u.deg,
+        [0] * u.deg,
+        [1] * u.m,
+        pm_ra_cosdec=[1] * u.mas / u.yr,
+        pm_dec=[0] * u.mas / u.yr,
+        radial_velocity=[1] * u.km / u.s,
+    )
+    sc_diff2 = SkyCoord(
+        [1] * u.m,
+        [0] * u.m,
+        [0] * u.m,
+        v_x=[0] * u.km / u.s,
+        v_y=[1] * u.km / u.s,
+        v_z=[0] * u.km / u.s,
+        representation_type="cartesian",
+    )
+    sc_diff2.representation_type = "spherical"
+    with pytest.raises(
+        TypeError,
+        match=(
+            "can only set from object of same class: "
+            "SphericalRepresentation vs. CartesianRepresentation"
+        ),
+    ):
+        sc_diff1[0] = sc_diff2[0]
+
+
 def test_insert():
     sc0 = SkyCoord([1, 2] * u.deg, [3, 4] * u.deg)
     sc1 = SkyCoord(5 * u.deg, 6 * u.deg)

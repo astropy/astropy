@@ -12,6 +12,7 @@ import astropy.table.operations as ato
 from astropy import table
 from astropy import units as u
 from astropy.coordinates import (
+    ICRS,
     BaseRepresentationOrDifferential,
     CartesianRepresentation,
     SkyCoord,
@@ -1682,6 +1683,129 @@ class TestVStack:
         tables = [t1, t1]
         t3 = table.vstack(tables)
         assert tables[0] is t1
+
+    def test_vstack_skycoord_changed_representation(self):
+        """Regression test for issue #17030."""
+        sc_cart = SkyCoord(
+            [0], [0], [1], unit=u.m, representation_type=CartesianRepresentation
+        )
+        sc_cart.representation_type = UnitSphericalRepresentation
+        t1 = Table({"a": sc_cart})
+
+        sc_usph = SkyCoord(
+            [0] * u.deg, [0] * u.deg, representation_type=UnitSphericalRepresentation
+        )
+        t2 = Table({"a": sc_usph})
+
+        for tables, expected_dec in (([t1, t2], [90, 0]), ([t2, t1], [0, 90])):
+            out = table.vstack(tables)
+            assert out["a"].data.__class__ is UnitSphericalRepresentation
+            assert np.allclose(out["a"].ra.deg, [0, 0])
+            assert np.allclose(out["a"].dec.deg, expected_dec)
+
+        # Input coordinates are not mutated
+        assert t1["a"].data.__class__ is CartesianRepresentation
+
+        # Two different underlying classes converted to the same representation_type
+        sc_sph = SkyCoord(
+            [0] * u.deg,
+            [45] * u.deg,
+            [2] * u.m,
+            representation_type=SphericalRepresentation,
+        )
+        sc_sph.representation_type = UnitSphericalRepresentation
+        out_both = table.vstack([t1, Table({"a": sc_sph})])
+        assert out_both["a"].data.__class__ is UnitSphericalRepresentation
+        assert np.allclose(out_both["a"].dec.deg, [90, 45])
+
+        # Same underlying class preserves underlying representation data
+        sc_cart2 = SkyCoord(
+            [0], [1], [0], unit=u.m, representation_type=CartesianRepresentation
+        )
+        sc_cart2.representation_type = UnitSphericalRepresentation
+        out_same = table.vstack([t1, Table({"a": sc_cart2})])
+        assert out_same["a"].data.__class__ is CartesianRepresentation
+        assert out_same["a"].representation_type is UnitSphericalRepresentation
+
+        # Empty table with converted representation
+        sc_empty = SkyCoord(
+            [] * u.m, [] * u.m, [] * u.m, representation_type=CartesianRepresentation
+        )
+        sc_empty.representation_type = UnitSphericalRepresentation
+        out_empty = table.vstack([Table({"a": sc_empty}), t2])
+        assert len(out_empty) == 1
+        assert out_empty["a"].data.__class__ is UnitSphericalRepresentation
+
+        # Raw coordinate frame (not only SkyCoord)
+        f1 = ICRS(
+            [0] * u.m, [0] * u.m, [1] * u.m, representation_type=CartesianRepresentation
+        )
+        f1.representation_type = UnitSphericalRepresentation
+        f2 = ICRS(
+            [0] * u.deg, [0] * u.deg, representation_type=UnitSphericalRepresentation
+        )
+        out_frame = table.vstack([Table({"a": f1}), Table({"a": f2})])
+        assert isinstance(out_frame["a"], ICRS)
+        assert out_frame["a"].data.__class__ is UnitSphericalRepresentation
+        assert np.allclose(out_frame["a"].dec.deg, [90, 0])
+
+        # Matching representation_type and differential_type
+        sc_diff1 = SkyCoord(
+            [1] * u.m,
+            [0] * u.m,
+            [0] * u.m,
+            v_x=[0] * u.km / u.s,
+            v_y=[1] * u.km / u.s,
+            v_z=[0] * u.km / u.s,
+            representation_type="cartesian",
+        )
+        sc_diff1.set_representation_cls("spherical", "sphericalcoslat")
+        sc_diff2 = SkyCoord(
+            [0] * u.deg,
+            [0] * u.deg,
+            [2] * u.m,
+            pm_ra_cosdec=[1] * u.mas / u.yr,
+            pm_dec=[0] * u.mas / u.yr,
+            radial_velocity=[5] * u.km / u.s,
+        )
+        out_diff = table.vstack([Table({"a": sc_diff1}), Table({"a": sc_diff2})])
+        assert out_diff["a"].data.__class__ is SphericalRepresentation
+        assert (
+            out_diff["a"].data.differentials["s"].__class__
+            is sc_diff2.differential_type
+        )
+        assert np.allclose(out_diff["a"].radial_velocity.to_value(u.km / u.s), [0, 5])
+
+        # Mismatched representation_type still fails
+        sc_cart_only = SkyCoord(
+            [0], [0], [1], unit=u.m, representation_type=CartesianRepresentation
+        )
+        with pytest.raises(ValueError, match="Input coords are inconsistent."):
+            table.vstack([Table({"a": sc_cart_only}), t2])
+
+        # Mismatched differential presence still fails
+        sc_no_diff = SkyCoord(
+            [0] * u.deg,
+            [0] * u.deg,
+            [2] * u.m,
+            representation_type="spherical",
+        )
+        with pytest.raises(ValueError, match="Input coords are inconsistent."):
+            table.vstack([Table({"a": sc_diff1}), Table({"a": sc_no_diff})])
+
+        # Mismatched differential_type still fails
+        sc_diff_mismatch = SkyCoord(
+            [1] * u.m,
+            [0] * u.m,
+            [0] * u.m,
+            v_x=[0] * u.km / u.s,
+            v_y=[1] * u.km / u.s,
+            v_z=[0] * u.km / u.s,
+            representation_type="cartesian",
+        )
+        sc_diff_mismatch.representation_type = "spherical"
+        with pytest.raises(ValueError, match="Input coords are inconsistent."):
+            table.vstack([Table({"a": sc_diff_mismatch}), Table({"a": sc_diff2})])
 
 
 class TestDStack:

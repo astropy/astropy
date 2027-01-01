@@ -282,6 +282,43 @@ class CoordinateFrameInfo(MixinInfo):
         coord0 = coords[0]
         out = coord0._apply(np.zeros_like, shape=(length,) + coord0.shape[1:])
 
+        # If underlying data classes differ but all coords share the same
+        # current representation_type (and differential_type when velocity
+        # differentials are present), allocate `out` in that common
+        # representation so merging uses their displayed representation.
+        if (
+            len(coords) > 1
+            and all(c.has_data for c in coords)
+            and any(c.data.__class__ is not coord0.data.__class__ for c in coords[1:])
+        ):
+            rep_cls = coord0.representation_type
+            if all(c.representation_type is rep_cls for c in coords[1:]):
+                has_diff = [bool(c.data._differentials) for c in coords]
+                diff_cls = None
+                can_convert = not any(has_diff)
+                if all(has_diff):
+                    diff_cls = coord0.differential_type
+                    can_convert = all(
+                        c.data._differentials.keys() == {"s"}
+                        and c.differential_type is diff_cls
+                        for c in coords
+                    )
+                if can_convert and (
+                    coord0.data.__class__ is not rep_cls
+                    or (
+                        diff_cls is not None
+                        and coord0.data._differentials["s"].__class__ is not diff_cls
+                    )
+                ):
+                    sample = coord0[:0] if coord0.shape else coord0
+                    rep_data = sample.represent_as(
+                        rep_cls, s=diff_cls, in_frame_units=True
+                    )
+                    out_frame = getattr(out, "_sky_coord_frame", out)
+                    out_frame._data = rep_data._apply(
+                        np.zeros_like, shape=(length,) + coord0.shape[1:]
+                    )
+
         # Use __setitem__ machinery to check for consistency of all coords.
         # We use :0 to ensure we do not break on empty coordinates (with the
         # side benefit that we do not actually set anything).
@@ -1899,28 +1936,54 @@ class BaseCoordinateFrame(MaskableShapedLikeNDArray):
                 "does not support item assignment"
             )
 
-        if self._data.__class__ is not value._data.__class__:
-            raise TypeError(
-                "can only set from object of same class: "
-                f"{self._data.__class__.__name__} vs. {value._data.__class__.__name__}"
-            )
+        value_data = value._data
+        if self._data.__class__ is not value_data.__class__:
+            if (
+                self._data.__class__ is self.representation_type
+                and value.representation_type is self.representation_type
+            ):
+                if self._data._differentials or value_data._differentials:
+                    if (
+                        self._data._differentials.keys() != {"s"}
+                        or value_data._differentials.keys() != {"s"}
+                        or self.differential_type is not value.differential_type
+                        or self._data._differentials["s"].__class__
+                        is not self.differential_type
+                    ):
+                        raise TypeError(
+                            "can only set from object of same class: "
+                            f"{self._data.__class__.__name__} vs. "
+                            f"{value_data.__class__.__name__}"
+                        )
+                    diff_cls = self.differential_type
+                else:
+                    diff_cls = None
+                value_data = value.represent_as(
+                    self._data.__class__, s=diff_cls, in_frame_units=True
+                )
+            else:
+                raise TypeError(
+                    "can only set from object of same class: "
+                    f"{self._data.__class__.__name__} vs. "
+                    f"{value_data.__class__.__name__}"
+                )
 
         if self._data._differentials:
             # Can this ever occur? (Same class but different differential keys).
             # This exception is not tested since it is not clear how to generate it.
-            if self._data._differentials.keys() != value._data._differentials.keys():
+            if self._data._differentials.keys() != value_data._differentials.keys():
                 raise ValueError("setitem value must have same differentials")
 
             for key, self_diff in self._data._differentials.items():
-                if self_diff.__class__ is not value._data._differentials[key].__class__:
+                if self_diff.__class__ is not value_data._differentials[key].__class__:
                     raise TypeError(
                         "can only set from object of same class: "
                         f"{self_diff.__class__.__name__} vs. "
-                        f"{value._data._differentials[key].__class__.__name__}"
+                        f"{value_data._differentials[key].__class__.__name__}"
                     )
 
         # Set representation data
-        self._data[item] = value._data
+        self._data[item] = value_data
 
         # Frame attributes required to be identical by is_equivalent_frame,
         # no need to set them here.
