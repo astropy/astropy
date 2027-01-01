@@ -1,5 +1,8 @@
 # Licensed under a 3-clause BSD style license - see LICENSE.rst
 
+from typing import Final
+
+from astropy import units as u
 from astropy.coordinates.baseframe import frame_transform_graph
 from astropy.coordinates.matrix_utilities import matrix_transpose, rotation_matrix
 from astropy.coordinates.transformations import DynamicMatrixTransform
@@ -8,27 +11,13 @@ from .fk5 import FK5
 from .icrs import ICRS
 from .utils import EQUINOX_J2000
 
-_MAS_PER_DEG = 3.6e6  # 3600 arcseconds * 1000 milliarcseconds
-
-
-def _icrs_to_fk5_matrix():
-    """
-    B-matrix from USNO circular 179.  Used by the ICRS->FK5 transformation
-    functions.
-    """
-    eta0 = -19.9 / _MAS_PER_DEG
-    xi0 = 9.1 / _MAS_PER_DEG
-    da0 = -22.9 / _MAS_PER_DEG
-
-    return (
-        rotation_matrix(-eta0, "x")
-        @ rotation_matrix(xi0, "y")
-        @ rotation_matrix(da0, "z")
-    )
-
-
-# define this here because it only needs to be computed once
-_ICRS_TO_FK5_J2000_MAT = _icrs_to_fk5_matrix()
+# B-matrix from USNO circular 179.
+_ICRS_TO_FK5_J2000_MAT: Final = (
+    rotation_matrix(19.9 * u.mas, "x")
+    @ rotation_matrix(9.1 * u.mas, "y")
+    @ rotation_matrix(-22.9 * u.mas, "z")
+)
+_ICRS_TO_FK5_J2000_MAT.flags.writeable = False
 
 
 @frame_transform_graph.transform(DynamicMatrixTransform, ICRS, FK5)
