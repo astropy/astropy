@@ -1,0 +1,4 @@
+Fixed reading tile-compressed images whose heap lies more than 2 GiB into the
+file, which raised an ``OverflowError`` with NumPy 2, and writing compressed
+images larger than 2 GiB, which now use ``Q`` descriptors instead of silently
+storing ``P`` offsets that do not fit.
