@@ -1,0 +1,2 @@
+``Table.read`` now correctly masks missing values when it converts scaled
+FITS integer columns to floating point.
