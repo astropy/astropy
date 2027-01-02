@@ -1,0 +1,2 @@
+Fixed a memory leak in ``Wcsprm.fix()`` when WCSLIB returned messages
+about corrections or errors.
