@@ -1900,27 +1900,39 @@ class BaseCoordinateFrame(MaskableShapedLikeNDArray):
             )
 
         if self._data.__class__ is not value._data.__class__:
-            raise TypeError(
-                "can only set from object of same class: "
-                f"{self._data.__class__.__name__} vs. {value._data.__class__.__name__}"
+            if self._representation != value._representation:
+                raise TypeError(
+                    "can only set from object of same class: "
+                    f"{self._data.__class__.__name__} vs. {value._data.__class__.__name__}"
+                )
+            s = self.differential_type if "s" in self._data.differentials else "base"
+            self._data = self.represent_as(
+                self.representation_type, s=s, in_frame_units=True
             )
+            self.cache.clear()
+            s = value.differential_type if "s" in value._data.differentials else "base"
+            value_data = value.represent_as(
+                value.representation_type, s=s, in_frame_units=True
+            )
+        else:
+            value_data = value._data
 
         if self._data._differentials:
             # Can this ever occur? (Same class but different differential keys).
             # This exception is not tested since it is not clear how to generate it.
-            if self._data._differentials.keys() != value._data._differentials.keys():
+            if self._data._differentials.keys() != value_data._differentials.keys():
                 raise ValueError("setitem value must have same differentials")
 
             for key, self_diff in self._data._differentials.items():
-                if self_diff.__class__ is not value._data._differentials[key].__class__:
+                if self_diff.__class__ is not value_data._differentials[key].__class__:
                     raise TypeError(
                         "can only set from object of same class: "
                         f"{self_diff.__class__.__name__} vs. "
-                        f"{value._data._differentials[key].__class__.__name__}"
+                        f"{value_data._differentials[key].__class__.__name__}"
                     )
 
         # Set representation data
-        self._data[item] = value._data
+        self._data[item] = value_data
 
         # Frame attributes required to be identical by is_equivalent_frame,
         # no need to set them here.

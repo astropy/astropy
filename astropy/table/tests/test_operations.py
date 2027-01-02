@@ -1629,6 +1629,27 @@ class TestVStack:
         with pytest.raises(ValueError, match="coords are inconsistent"):
             table.vstack([t1, t2])
 
+    def test_vstack_skycoord_changed_representation(self):
+        """Regression test for gh-17030."""
+        sc_changed = SkyCoord(
+            [0], [0], [1], unit=u.m, representation_type=CartesianRepresentation
+        )
+        sc_changed.representation_type = UnitSphericalRepresentation
+        sc_unchanged = SkyCoord(
+            [0] * u.deg, [0] * u.deg, representation_type=UnitSphericalRepresentation
+        )
+        t1 = Table({"a": sc_changed})
+        t2 = Table({"a": sc_unchanged})
+        for tables, lat in (([t1, t2], [90, 0]), ([t2, t1], [0, 90])):
+            out = table.vstack(tables)
+            assert out["a"].representation_type is UnitSphericalRepresentation
+            expected = SkyCoord(
+                [0, 0] * u.deg,
+                lat * u.deg,
+                representation_type=UnitSphericalRepresentation,
+            )
+            assert skycoord_equal(out["a"], expected)
+
     def test_vstack_structured_column(self):
         """Regression tests for gh-13271."""
         # Two tables with matching names, including a structured column.
