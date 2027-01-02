@@ -1192,6 +1192,26 @@ def test_hst_wcs():
         wcs.WCS(hdulist[1].header, hdulist)
 
 
+@pytest.mark.parametrize("minerr", [0.0, 1.0])
+def test_prior_tpd(minerr):
+    """Leave TPD to WCSLIB even when small lookup corrections are skipped."""
+    header = fits.Header()
+    for i, (axis, scale, shift) in enumerate(
+        [("RA---TAN", -0.01, 0.125), ("DEC--TAN", 0.01, -0.25)], 1
+    ):
+        header[f"CTYPE{i}"] = axis
+        header[f"CRPIX{i}"] = 1.0
+        header[f"CDELT{i}"] = scale
+        header[f"CPDIS{i}"] = "TPD"
+        header[f"DP{i}.NAXES"] = 2
+        header[f"DP{i}.TPD.FWD.0"] = shift
+
+    w = wcs.WCS(header, minerr=minerr)
+    # At CRPIX only the constant pixel offsets contribute, scaled by CDELT.
+    plane = w.wcs.p2s([[1, 1]], 1)["imgcrd"]
+    assert_allclose(plane, [[-0.00125, -0.0025]], rtol=0, atol=1e-14)
+
+
 def test_cpdis_comments():
     path = get_pkg_data_filename("data/dist_lookup.fits.gz")
 
