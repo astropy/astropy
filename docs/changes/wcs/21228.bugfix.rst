@@ -1,0 +1,2 @@
+``astropy.wcs.WCS`` now preserves prior TPD distortions when reading a FITS
+header, even when ``minerr`` excludes small lookup-table corrections.
