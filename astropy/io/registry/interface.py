@@ -31,11 +31,11 @@ class UnifiedReadWrite:
     Parameters
     ----------
     instance : object
-        Descriptor calling instance or None if no instance
+        Descriptor calling instance or None if no instance.
     cls : type
-        Descriptor calling class (either owner class or instance class)
+        Descriptor calling class (either owner class or instance class).
     method_name : str
-        Method name, e.g. 'read' or 'write'
+        Method name, e.g. 'read' or 'write'.
     registry : ``_UnifiedIORegistryBase`` or None, optional
         The IO registry.
     """
@@ -61,18 +61,18 @@ class UnifiedReadWrite:
         Instead one can supplied a file handle object as ``out`` and the output
         will be written to that handle.
 
+        Parameters
+        ----------
+        format : str
+            Unified I/O format name, e.g. 'fits' or 'ascii.ecsv'.
+        out : None or file-like
+            Output destination (default is stdout via a pager).
+
         Raises
         ------
         RuntimeError
             If called within a python runtime running with optimization level >= 2
             (-OO CLI flag).
-
-        Parameters
-        ----------
-        format : str
-            Unified I/O format name, e.g. 'fits' or 'ascii.ecsv'
-        out : None or file-like
-            Output destination (default is stdout via a pager)
         """
         if sys.flags.optimize >= 2:
             raise RuntimeError(
@@ -120,8 +120,10 @@ class UnifiedReadWrite:
     def list_formats(self, out=None):
         """Print a list of available formats to console (or ``out`` filehandle).
 
+        Parameters
+        ----------
         out : None or file handle object
-            Output destination (default is stdout via a pager)
+            Output destination (default is stdout via a pager).
         """
         tbl = self._registry.get_formats(self._cls, self._method_name.capitalize())
         del tbl["Data class"]
@@ -151,9 +153,8 @@ class UnifiedReadWriteMethod(property):
 
     Parameters
     ----------
-    func : `~astropy.io.registry.UnifiedReadWrite` subclass
-        Class that defines read or write functionality
-
+    readwritecls : `~astropy.io.registry.UnifiedReadWrite` subclass
+        Class that defines read or write functionality.
     """
 
     def __init__(self, readwritecls: UnifiedReadWrite, /) -> None:  # type: ignore[arg-type]

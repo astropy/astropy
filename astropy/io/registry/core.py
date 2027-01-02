@@ -71,7 +71,6 @@ class UnifiedInputRegistry(_UnifiedIORegistryBase):
     Instead we can read by the read method on the registry::
 
         d = read_reg.read(Table, 'my_table_file.mtf', format='my-table-format')
-
     """
 
     def __init__(self):
@@ -174,9 +173,11 @@ class UnifiedInputRegistry(_UnifiedIORegistryBase):
         Parameters
         ----------
         cls : class
+            The class of the object to read.
         *args
             The arguments passed to this method depend on the format.
         format : str or None
+            The data format identifier, or ``None`` to identify automatically.
         cache : bool
             Whether to cache the results of reading in the data.
         **kwargs
@@ -360,6 +361,7 @@ class UnifiedOutputRegistry(_UnifiedIORegistryBase):
         *args
             The arguments passed to this method depend on the format.
         format : str or None
+            The data format identifier, or ``None`` to identify automatically.
         **kwargs
             The arguments passed to this method depend on the format.
 

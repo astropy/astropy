@@ -36,6 +36,11 @@ def _make_io_func(method_name):
 
         Make kwarg "registry" not hidden.
 
+    Parameters
+    ----------
+    method_name : str
+        Name of the method on `UnifiedIORegistry` to wrap.
+
     Returns
     -------
     wrapper : callable

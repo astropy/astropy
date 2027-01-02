@@ -834,7 +834,6 @@ exclude_files = [ # don't process filepaths that match these regex
     '^astropy/io/ascii/.*',
     '^astropy/io/fits/.*',
     '^astropy/io/misc/.*',
-    '^astropy/io/registry/.*',
     '^astropy/io/votable/.*',
     '^astropy/logger.py',
     '^astropy/modeling/.*',

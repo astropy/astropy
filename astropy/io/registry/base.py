@@ -32,7 +32,6 @@ class _UnifiedIORegistryBase:
     reading from and writing to files.
 
     .. versionadded:: 5.0
-
     """
 
     def __init__(self):
@@ -59,6 +58,8 @@ class _UnifiedIORegistryBase:
         Returns
         -------
         ``dict_keys``
+            Names of the available registries (e.g., ``'identify'``,
+            ``'read'``, ``'write'``).
         """
         return self._registries.keys()
 
@@ -292,14 +293,14 @@ class _UnifiedIORegistryBase:
         Parameters
         ----------
         origin : str
-            A string ``"read`` or ``"write"`` identifying whether the file is to be
+            A string ``"read"`` or ``"write"`` identifying whether the file is to be
             opened for reading or writing.
         data_class_required : object
             The specified class for the result of `read` or the class that is to be
             written.
         path : str or path-like or None
             The path to the file or None.
-        fileobj : file-like or None.
+        fileobj : file-like or None
             An open file object to read the file's contents, or ``None`` if the
             file could not be opened.
         args : sequence
@@ -343,7 +344,16 @@ class _UnifiedIORegistryBase:
     # Utils
 
     def _get_format_table_str(self, data_class, filter_on):
-        """``get_formats()``, without column "Data class", as a str."""
+        """``get_formats()``, without column "Data class", as a str.
+
+        Parameters
+        ----------
+        data_class : class or None
+            Filter readers/writers to match data class.
+        filter_on : str or None
+            Which registry to show (e.g., ``"read"``, ``"write"``,
+            ``"identify"``), or ``None`` for all.
+        """
         format_table = self.get_formats(data_class, filter_on)
         format_table.remove_column("Data class")
 
@@ -358,6 +368,16 @@ class _UnifiedIORegistryBase:
         - ``class1`` is a subclass of ``class2`` AND
         - ``class2`` is the nearest ancestor of ``class1`` that is in classes
           (which includes the case that ``class1 is class2``)
+
+        Parameters
+        ----------
+        class1 : class
+            The class being matched.
+        class2 : class
+            Candidate registered class to compare against ``class1``.
+        format_classes : iterable of tuple
+            Registered ``(format, class)`` pairs to search for a closer
+            ancestor.
         """
         if issubclass(class1, class2):
             classes = {cls for fmt, cls in format_classes}
@@ -372,6 +392,21 @@ class _UnifiedIORegistryBase:
         """
         Returns the first valid format that can be used to read/write the data in
         question.  Mode can be either 'read' or 'write'.
+
+        Parameters
+        ----------
+        mode : {'read', 'write'}
+            Whether to identify a format for reading or writing.
+        cls : class
+            The data class to read or write.
+        path : str or path-like or None
+            The path to the file, or ``None``.
+        fileobj : file-like or None
+            An open file object to read the file's contents, or ``None``.
+        args : sequence
+            Positional arguments for the `read` or `write` function.
+        kwargs : dict-like
+            Keyword arguments for the `read` or `write` function.
         """
         valid_formats = self.identify_format(mode, cls, path, fileobj, args, kwargs)
 
@@ -392,6 +427,15 @@ class _UnifiedIORegistryBase:
         """
         Returns the reader or writer with the highest priority. If it is a tie,
         error.
+
+        Parameters
+        ----------
+        mode : {'read', 'write'}
+            Whether to select a reader or a writer.
+        cls : class
+            The data class to read or write.
+        valid_formats : list of str
+            Candidate format names returned by `identify_format`.
         """
         if mode == "read":
             format_dict = self._readers
@@ -428,6 +472,13 @@ class _UnifiedIORegistryBase:
         Update the docstring to include all the available readers / writers for
         the ``data_class.read``/``data_class.write`` functions (respectively).
         Don't update if the data_class does not have the relevant method.
+
+        Parameters
+        ----------
+        data_class : class
+            The class whose ``read`` or ``write`` docstring should be updated.
+        readwrite : {'read', 'write'}
+            The method name whose docstring should be updated.
         """
         # abort if method "readwrite" isn't on data_class
         if not hasattr(data_class, readwrite):
