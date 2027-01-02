@@ -357,8 +357,14 @@ class SpectralCoord(SpectralQuantity):
 
         value = value if value is not None else self.value
         unit = unit or self.unit
-        observer = self._validate_coordinate(observer) or self.observer
-        target = self._validate_coordinate(target) or self.target
+        observer = (
+            self._validate_coordinate(observer)
+            if observer is not None
+            else self.observer
+        )
+        target = (
+            self._validate_coordinate(target) if target is not None else self.target
+        )
         doppler_convention = doppler_convention or self.doppler_convention
         doppler_rest = doppler_rest or self.doppler_rest
 

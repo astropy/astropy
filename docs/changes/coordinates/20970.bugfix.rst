@@ -1,0 +1,1 @@
+Replicating a ``SpectralCoord`` and specifying a zero-length ``target`` and/or ``observer`` no longer results in these arguments being ignored.
