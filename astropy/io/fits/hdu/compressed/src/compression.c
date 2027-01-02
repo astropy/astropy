@@ -573,13 +573,29 @@ static PyObject *decompress_hcompress_1_c(PyObject *self, PyObject *args)
     if (bytepix == 4) {
         decompressed_values_int = (int *)dbytes;
         fits_hdecompress(
-            compressed_values, smooth, decompressed_values_int, na, &ny, &nx, &scale, &status
+            compressed_values,
+            (long)count,
+            smooth,
+            decompressed_values_int,
+            na,
+            &ny,
+            &nx,
+            &scale,
+            &status
         );
     }
     else {
         decompressed_values_longlong = (long long *)dbytes;
         fits_hdecompress64(
-            compressed_values, smooth, decompressed_values_longlong, na, &ny, &nx, &scale, &status
+            compressed_values,
+            (long)count,
+            smooth,
+            decompressed_values_longlong,
+            na,
+            &ny,
+            &nx,
+            &scale,
+            &status
         );
     }
 
