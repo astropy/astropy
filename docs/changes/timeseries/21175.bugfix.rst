@@ -1,0 +1,1 @@
+Centered values inside ``_weighted_var`` in ``LombScargle`` statistics to prevent catastrophic cancellation on large time offsets such as BJD timestamps when computing Baluev and Davies false-alarm probabilities.
