@@ -69,6 +69,10 @@ wish to *squelch* deprecation warnings, you can start Python with
 also an Astropy-specific `~astropy.utils.exceptions.AstropyDeprecationWarning`
 which can be used to disable deprecation warnings from Astropy only.
 
+Some time calculations can produce an `~erfa.ErfaWarning` about a "dubious
+year", for example for UTC dates before 1960. See :ref:`time-erfa-dubious-year`
+in the Time documentation for what this means and how to handle it.
+
 See `the CPython documentation
 <https://docs.python.org/3/using/cmdline.html#cmdoption-W>`__ for more
 information on the -W argument.

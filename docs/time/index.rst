@@ -1197,6 +1197,60 @@ requires an observer location (here, latitude and longitude).
 
 .. EXAMPLE END
 
+.. _time-erfa-dubious-year:
+
+Dubious Year Warnings
+"""""""""""""""""""""
+
+When you create or convert a time in the UTC scale for certain dates, you may
+see warnings from |ERFA|, the library Astropy uses for time calculations. These
+warnings contain the text "dubious year". Creating the time gives a warning from
+the ERFA function ``dtf2d``, and converting it to another scale can give a second
+one, for example from ``utctai`` when converting to TAI. The function names and
+notes in the warnings refer to ERFA's internal C code.
+
+ERFA considers a UTC date "dubious" in two cases:
+
+- Before 1960: UTC was introduced in 1960, so it is not defined for earlier
+  dates.
+- More than a few years in the future: ERFA's check assumes that new leap seconds
+  might be announced after its table was released, so it flags dates several
+  years after that release, as a guard against errors.
+
+ERFA still computes a result, but for these dates UTC is not well defined, so the
+conversion is less certain.
+
+For historical or far-future dates, consider a scale without leap seconds, such
+as TT or TAI. These do not produce the warning. To find which line of your code
+triggers the warning, turn it into an error so that Python shows a full
+traceback.
+
+.. note:: The same clock time in a different scale is a different moment:
+    12:00 TT is not the same instant as 12:00 UTC. Choose the scale that
+    matches how your dates were recorded. The warning will reappear if you
+    convert the time to UTC.
+
+Example
+~~~~~~~
+
+.. EXAMPLE START: Handling ERFA Dubious Year Warnings
+
+Creating a UTC time before 1960 gives one warning, and converting it to another
+scale gives a second one::
+
+  >>> from astropy.time import Time
+  >>> t = Time("1000-01-01 12:00:00", scale="utc")  # doctest: +SHOW_WARNINGS
+  ErfaWarning: ERFA function "dtf2d" yielded 1 of "dubious year (Note 6)"
+  >>> t.tai  # doctest: +SHOW_WARNINGS
+  <Time object: scale='tai' format='iso' value=1000-01-01 12:00:00.000>
+  ErfaWarning: ERFA function "utctai" yielded 1 of "dubious year (Note 3)"
+
+Creating the time in the TT scale does not produce the warning::
+
+  >>> t = Time("1000-01-01 12:00:00", scale="tt")
+
+.. EXAMPLE END
+
 Hashing
 ^^^^^^^
 
