@@ -1,0 +1,2 @@
+``astropy.units.Unit`` now preserves the imaginary part of NumPy complex scale
+factors, including those supplied through a ``Quantity``.
