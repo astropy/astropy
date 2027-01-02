@@ -1189,6 +1189,37 @@ def test_null_propagation_in_table_read(tmp_path):
     assert t["a"].fill_value == NULL_VALUE
 
 
+@pytest.mark.parametrize(
+    "scale, zero, valid", [(0.5, 0, -198), (1, 10, -109), (0.5, 10, -218)]
+)
+def test_scaled_integer_null(tmp_path, scale, zero, valid):
+    # The valid stored value scales to -99, the raw null marker.
+    col = fits.Column(name="v", format="I", array=[12, -99, valid], null=-99)
+    hdu = fits.BinTableHDU.from_columns([col])
+    hdu.header["TSCAL1"] = scale
+    hdu.header["TZERO1"] = zero
+    filename = tmp_path / "scaled.fits"
+    hdu.writeto(filename)
+
+    table = Table.read(filename)
+    assert_array_equal(table["v"].mask, [False, True, False])
+    assert_array_equal(table["v"].compressed(), [12 * scale + zero, -99])
+
+    # The scaled column is written as floating point, with NaN for nulls.
+    output = tmp_path / "output.fits"
+    table.write(output)
+    reread = Table.read(output)
+    assert_array_equal(reread["v"].mask, table["v"].mask)
+    assert_array_equal(reread["v"].compressed(), table["v"].compressed())
+
+    # Table.read also accepts an HDU whose physical values were edited.
+    with fits.open(filename) as hdus:
+        hdus[1].data["v"][:2] = [-99 * scale + zero, 42]
+        edited = Table.read(hdus[1])
+        assert_array_equal(edited["v"].mask, [True, False, False])
+        assert_array_equal(edited["v"].compressed(), [42, -99])
+
+
 def test_unsigned_int_dtype_propagation_for_zero_length_table():
     # Regression test for gh-16501
     tbl = Table(
