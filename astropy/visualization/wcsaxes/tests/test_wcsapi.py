@@ -384,6 +384,49 @@ def test_coord_type_from_ctype(cube_wcs):
     }
 
 
+@pytest.mark.parametrize("az_ucd", ["pos.az.azi", "custom:pos.az.az"])
+@pytest.mark.parametrize("reverse", [False, True])
+def test_altaz_coord_types(az_ucd, reverse):
+    # Expose the horizontal-coordinate UCDs through the WCS API using
+    # a local CTYPE mapping, since FITS has no built-in mapping for them.
+    ctypes = ["AZIM", "ALTI"]
+    reference = [359.0, 25.0]
+    if reverse:
+        ctypes.reverse()
+        reference.reverse()
+
+    wcs = WCS(naxis=2)
+    wcs.wcs.ctype = ctypes
+    wcs.wcs.cunit = ["deg", "deg"]
+    wcs.wcs.crpix = [1.0, 1.0]
+    wcs.wcs.crval = reference
+    wcs.wcs.cdelt = [1.0, 1.0]
+    wcs.wcs.set()
+
+    with custom_ctype_to_ucd_mapping({"AZIM": az_ucd, "ALTI": "pos.az.alt"}):
+        fig = Figure()
+        canvas = FigureCanvasAgg(fig)
+        ax = fig.add_subplot(111, projection=wcs)
+        ax.set_xlim(0, 4)
+        ax.set_ylim(0, 4)
+
+        az = ax.coords["azim"]
+        alt = ax.coords["alti"]
+        assert az.coord_type == "longitude"
+        assert az.coord_wrap == 360 * u.deg
+        assert alt.coord_type == "latitude"
+        assert alt.coord_wrap is None
+        assert az.get_format_unit() == alt.get_format_unit() == u.deg
+
+        canvas.draw()
+        # The displayed longitude wraps; latitude retains its own angle.
+        assert az.format_coord(361, format="ascii")
+        assert az.format_coord(361, format="ascii") == az.format_coord(
+            1, format="ascii"
+        )
+        assert alt.format_coord(25, format="ascii")
+
+
 def test_custom_coord_type_from_ctype():
     wcs = WCS(naxis=1)
     wcs.wcs.ctype = ["eggs"]
