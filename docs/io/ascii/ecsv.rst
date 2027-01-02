@@ -48,6 +48,32 @@ you read a table file with an ``.ecsv`` extension without supplying the ``format
 explicitly, e.g., ``QTable.read("my_data.ecsv")``. This default is planned to change in
 a future version of astropy and the legacy reader will be deprecated and later removed.
 
+Leading spaces in space-delimited files
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+For space-delimited ECSV, start the column names and data rows at the left
+margin. The ``io.ascii`` engine ignores leading spaces, but ``pandas`` and
+``pyarrow`` can interpret them as field separators. For example, indenting
+the column names can introduce extra columns that do not match the YAML
+header, causing an ``InconsistentTableError``.
+
+If you indent a multi-line string in Python, use `textwrap.dedent` to
+remove the common indentation before reading it::
+
+  >>> from textwrap import dedent
+  >>> from astropy.table import Table
+  >>> text = """
+  ...     # %ECSV 1.0
+  ...     # ---
+  ...     # datatype:
+  ...     # - {name: flux, datatype: int64}
+  ...     flux
+  ...     42
+  ... """
+  >>> table = Table.read(dedent(text), format="ecsv")
+  >>> print(table["flux"][0])
+  42
+
 Writing
 """""""
 
