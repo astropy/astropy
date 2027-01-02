@@ -294,6 +294,7 @@ def read_table_fits(
     for col in data.columns:
         # use data[col.name] rather than col.array to make sure that the data
         # is scaled correctly if needed.
+        already_scaled = col._physical_values
         arr = data[col.name]
         coltype = col.dtype.subdtype[0].type if col.dtype.subdtype else col.dtype.type
 
@@ -312,11 +313,23 @@ def read_table_fits(
         masked = mask = False
         fill_value = None
         if col.null is not None:
-            mask = arr == col.null
+            # FITS TNULL refers to the stored integer, before TSCAL and TZERO.
+            # Scaled integer columns read as floats need NaN on write.
+            if not col.ascii and arr.dtype.kind == "f":
+                raw = np.recarray.field(data, col.name)
+                mask = raw == col.null
+                if already_scaled:
+                    # An in-memory HDU may have edits not yet written to raw.
+                    scale, zero = data._get_scale_factors(col)[5:7]
+                    edited = arr != raw.astype(float) * scale + zero
+                    mask[edited] = arr[edited] == float(col.null) * scale + zero
+                fill_value = np.nan
+            else:
+                mask = arr == col.null
+                fill_value = col.null
             # Return a MaskedColumn even if no elements are masked so
             # we roundtrip better.
             masked = True
-            fill_value = col.null
         elif mask_invalid and issubclass(coltype, np.inexact):
             mask = np.isnan(arr)
             fill_value = np.nan
