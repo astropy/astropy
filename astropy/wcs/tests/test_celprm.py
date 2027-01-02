@@ -119,6 +119,30 @@ def test_celprm_ref():
     assert np.allclose(cel.ref, [123.0, 13.0, 2, 82], atol=1e-12, rtol=0)
 
 
+def test_celprm_ref_nan():
+    cel = wcs.Celprm()
+    cel.prj.code = "TAN"
+
+    # nan asks for the default of LONPOLE
+    cel.ref = [10.0, 20.0, 30.0]
+    cel.ref = [10.0, 20.0, np.nan]
+    cel.set()
+    assert np.allclose(cel.ref, [10.0, 20.0, 180.0, 20.0], atol=1e-12, rtol=0)
+
+    # the fiducial point has no default, so nan stays nan
+    cel.ref = [np.nan, 20.0]
+    cel.set()
+    assert np.isnan(cel.ref[0])
+    cel.ref = [10.0, np.nan]
+    cel.set()
+    assert np.isnan(cel.ref[1])
+
+    # a number replaces nan
+    cel.ref = [10.0, 20.0]
+    cel.set()
+    assert np.allclose(cel.ref, [10.0, 20.0, 180.0, 20.0], atol=1e-12, rtol=0)
+
+
 def test_celprm_isolat():
     cel = wcs.Celprm()
     cel.prj.code = "TAN"

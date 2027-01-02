@@ -362,7 +362,7 @@ static int Celprm_set_ref(Celprm* self, PyObject* value, void* closure)
 
     for (i = 0; i < size; i++) {
         if (skip[i]) continue;
-        if (npy_isnan(self->x->ref[i])) {
+        if (i == 2 && npy_isnan(data[i])) {
             self->x->ref[i] = UNDEFINED;
         } else {
             self->x->ref[i] = data[i];

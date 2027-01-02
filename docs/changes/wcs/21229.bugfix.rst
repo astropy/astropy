@@ -1,0 +1,3 @@
+Assigning a sequence with ``NaN`` as its third element to ``Celprm.ref``
+now selects the default ``LONPOLE``. A subsequent assignment can also
+replace a ``NaN`` with a finite value.
