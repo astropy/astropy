@@ -203,3 +203,12 @@ def test_binned_data_with_zeros():
     expected = [t[0], t[n // 2] - 0.5, t[n // 2] + 0.5, t[-1]]
     assert_allclose(edges1, expected)
     assert_allclose(edges2, expected)
+
+
+@pytest.mark.parametrize("n", [2, 3, 6])
+def test_every_point_its_own_block(n):
+    """The first interior edge must survive when no two points share a block."""
+    t = np.arange(n, dtype=float)
+    x = np.where(np.arange(n) % 2, 12.0, 0.0)
+    edges = bayesian_blocks(t, x, 1.0, fitness="measures", ncp_prior=4.0)
+    assert_allclose(edges, np.concatenate([t[:1], (t[1:] + t[:-1]) / 2, t[-1:]]))

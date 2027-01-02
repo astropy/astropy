@@ -302,8 +302,9 @@ class FitnessFunc:
         # ----------------------------------------------------------------
         # Now find changepoints by iteratively peeling off the last block
         # ----------------------------------------------------------------
-        change_points = np.zeros(N, dtype=int)
-        i_cp = N
+        # N blocks have N + 1 edges
+        change_points = np.zeros(N + 1, dtype=int)
+        i_cp = N + 1
         ind = N
         while i_cp > 0:
             i_cp -= 1
