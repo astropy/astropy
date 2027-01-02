@@ -247,6 +247,11 @@ class _LookupTableMixin:
         tables = {}
         for i in range(1, self.naxis + 1):
             axis_key_suffix = str(i) + key_suffix
+            distortion = dist + axis_key_suffix
+            if header.get(distortion) == "TPD":
+                # WCSLIB evaluates TPD. Leave its parameters and error estimate intact.
+                continue
+
             d_error_key = err_kw + axis_key_suffix
 
             if d_error_key in header:
@@ -259,16 +264,13 @@ class _LookupTableMixin:
                 # Skip this table, but remove its keywords: WCSLIB cannot
                 # evaluate a Lookup distortion if they reach it.
                 tables[i] = None
-                dis_kw = dist + axis_key_suffix
                 dp_prefix = d_kw + axis_key_suffix + "."
                 stale = [
-                    kw for kw in header if kw == dis_kw or kw.startswith(dp_prefix)
+                    kw for kw in header if kw == distortion or kw.startswith(dp_prefix)
                 ]
                 for kw in stale:
                     header.remove(kw, ignore_missing=True, remove_all=True)
                 continue
-
-            distortion = dist + axis_key_suffix
 
             if distortion in header:
                 dis = header[distortion].lower()
