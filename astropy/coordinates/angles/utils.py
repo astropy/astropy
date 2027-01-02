@@ -153,7 +153,15 @@ def offset_by(lon, lat, posang, distance):
             A = A_pole
 
     outlon = (Angle(lon, u.radian) + A).wrap_at(360.0 * u.deg).to(u.deg)
-    outlat = Angle(np.arcsin(cos_b), u.radian).to(u.deg)
+    # cos_b does not depend on lon, so it can have a smaller shape than outlon
+    # (e.g. array lon with scalar lat, posang and distance).  outlon already
+    # has the broadcast shape of all inputs, so use it for the latitude too.
+    if cos_b.shape == outlon.shape:
+        outlat = Angle(np.arcsin(cos_b), u.radian).to(u.deg)
+    else:
+        outlat = Angle(np.broadcast_to(np.arcsin(cos_b), outlon.shape), u.radian).to(
+            u.deg
+        )
 
     return outlon, outlat
 
