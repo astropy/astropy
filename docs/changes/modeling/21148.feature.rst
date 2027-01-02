@@ -1,0 +1,6 @@
+Added minimal Python Array API support to the ``astropy.modeling`` single-model
+evaluation pipeline so arrays exposing ``__array_namespace__`` are preserved
+without coercion to NumPy. Currently supported for unitless single-model
+evaluation of ``Linear1D``, ``Gaussian1D``, and their arithmetic or serial
+``CompoundModel`` compositions, while keeping NumPy inputs on the existing fast
+path.

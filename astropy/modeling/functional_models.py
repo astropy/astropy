@@ -15,7 +15,7 @@ from astropy.utils.exceptions import AstropyDeprecationWarning
 
 from .core import Fittable1DModel, Fittable2DModel
 from .parameters import InputParameterError, Parameter
-from .utils import ellipse_extent
+from .utils import _get_array_namespace, ellipse_extent
 
 __all__ = [
     "AiryDisk2D",
@@ -217,7 +217,9 @@ class Gaussian1D(Fittable1DModel):
         """
         Gaussian1D model function.
         """
-        return amplitude * np.exp(-0.5 * (x - mean) ** 2 / stddev**2)
+        xp = _get_array_namespace(x)
+        exp = np.exp if xp is None else xp.exp
+        return amplitude * exp(-0.5 * (x - mean) ** 2 / stddev**2)
 
     @staticmethod
     def fit_deriv(x, amplitude, mean, stddev):
