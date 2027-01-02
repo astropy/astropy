@@ -2149,10 +2149,11 @@ class _UnitMetaClass(type):
         from .quantity import Quantity
 
         if isinstance(s, Quantity):
-            if is_effectively_unity(s.value):
+            scale = sanitize_scale(s.value)
+            if scale == 1:
                 return s.unit
             return CompositeUnit(
-                sanitize_scale(s.value) * s.unit.scale,
+                scale * s.unit.scale,
                 bases=s.unit.bases,
                 powers=s.unit.powers,
                 _error_check=False,

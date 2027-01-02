@@ -1305,6 +1305,14 @@ def test_dimensionless_scale_factor_types(scale):
     assert u.Unit(scale) == u.CompositeUnit(scale, [], [])
 
 
+@pytest.mark.parametrize(
+    "scale", [np.complex128(1 + 1j), np.complex64(1 + 1e-8j), np.clongdouble(3 + 4j)]
+)
+def test_numpy_complex_unit_scale(scale):
+    assert u.Unit(scale).scale == scale
+    assert u.Unit(u.Quantity(scale, u.m, dtype=None)).to(u.m) == scale
+
+
 # No need to test everything defined in required_by_vounit, the following few are
 # representative enough.
 required_by_vounit_parametrization = pytest.mark.parametrize(

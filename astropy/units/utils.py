@@ -35,6 +35,9 @@ def is_effectively_unity(value: UnitScaleLike) -> bool | np.bool_:
 
 
 def sanitize_scale(scale: UnitScaleLike) -> UnitScale:
+    # NumPy complex scalars support ordering and conversion to float.
+    if type(scale) is not float and isinstance(scale, np.complexfloating):
+        scale = complex(scale)
     if is_effectively_unity(scale):
         return 1.0
     if not scale:
