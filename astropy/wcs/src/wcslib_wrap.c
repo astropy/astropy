@@ -1521,7 +1521,6 @@ Wcsprm_mix(
       (double*)PyArray_DATA(imgcrd),
       (double*)PyArray_DATA(pixcrd));
   unoffset_array(pixcrd, origin);
-  unoffset_array(imgcrd, origin);
   Py_END_ALLOW_THREADS
 
   if (status == 0) {
@@ -1730,9 +1729,6 @@ Wcsprm_p2s(
   if (status == 0 && any_invalid) {
     status = 8;
   }
-  /* unoffset only the freshly-allocated imgcrd output; the caller's pixcrd is
-   * never modified. */
-  unoffset_array(imgcrd, origin);
   Py_END_ALLOW_THREADS
 
   if (pixscratch != NULL) {
@@ -1918,7 +1914,6 @@ Wcsprm_s2p(
       (int*)PyArray_DATA(stat));
   /* unoffset_array(world, origin); */
   unoffset_array(pixcrd, origin);
-  unoffset_array(imgcrd, origin);
   if (status == 9) {
     set_invalid_to_nan(
         ncoord, 1, (double*)PyArray_DATA(phi), (int*)PyArray_DATA(stat));
