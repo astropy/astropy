@@ -24,6 +24,7 @@
 #include <wcsmath.h>
 #include <wcsprintf.h>
 #include <wcsunits.h>
+#include <wcsutil.h>
 #include <cel.h>
 #include <prj.h>
 #include <tab.h>
@@ -1247,7 +1248,7 @@ Wcsprm_fix(
 
   result = PyDict_New();
   if (result == NULL) {
-    return NULL;
+    goto exit;
   }
 
   for (i = 0; i < NWCSFIX; ++i) {
@@ -1264,12 +1265,19 @@ Wcsprm_fix(
     if (subresult == NULL ||
         PyDict_SetItemString(result, message_map[i].name, subresult)) {
       Py_XDECREF(subresult);
-      Py_XDECREF(result);
-      return NULL;
+      Py_CLEAR(result);
+      goto exit;
     }
     Py_XDECREF(subresult);
   }
 
+ exit:
+  /* wcsfixi() gives the caller ownership of each message. */
+  for (i = 0; i < NWCSFIX; ++i) {
+    if (err[i].msg != NULL) {
+      wcsdealloc(err[i].msg);
+    }
+  }
   return result;
 }
 
